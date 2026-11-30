@@ -7,6 +7,7 @@ import type { Resume } from "lib/redux/types";
 import {
   ApiError,
   JD_EVENT,
+  FROM_CHECKER_KEY,
   addKeywords,
   JD_KEY,
   applyEdits,
@@ -97,6 +98,23 @@ export const TailorPanel = () => {
     window.addEventListener(JD_EVENT, onJd);
     return () => window.removeEventListener(JD_EVENT, onJd);
   }, []);
+  // Arrived from the ATS check with a job description: show the panel and the next step.
+  const panelRef = useRef<HTMLElement>(null);
+  const [fromChecker, setFromChecker] = useState(false);
+  useEffect(() => {
+    if (!auth.loaded || !panelRef.current) return;
+    let flagged = false;
+    try {
+      flagged = sessionStorage.getItem(FROM_CHECKER_KEY) === "1";
+      sessionStorage.removeItem(FROM_CHECKER_KEY);
+    } catch {
+      // Ignore
+    }
+    if (!flagged) return;
+    setFromChecker(true);
+    panelRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [auth.loaded]);
+
   const changeJd = (value: string) => {
     setJd(value);
     try {
@@ -112,6 +130,7 @@ export const TailorPanel = () => {
       openSignIn("Sign in to tailor your resume to this job.", () => runRef.current());
       return;
     }
+    setFromChecker(false);
     setMessage(null);
     setResult(null);
     setMissing([]);
@@ -245,7 +264,18 @@ export const TailorPanel = () => {
   if (!auth.loaded) return null;
 
   return (
-    <section className="flex flex-col gap-3 rounded-md border border-blue-100 bg-white p-6 pt-4 shadow">
+    <section
+      ref={panelRef}
+      className={`flex flex-col gap-3 rounded-md border bg-white p-6 pt-4 shadow ${
+        fromChecker ? "border-blue-400 ring-4 ring-blue-100" : "border-blue-100"
+      }`}
+    >
+      {fromChecker && !result && !undo && (
+        <p className="rounded-md bg-blue-50 px-3 py-2 text-sm text-blue-900" role="status">
+          Your resume and the job description from the ATS check are loaded. Next: click{" "}
+          <b>Tailor my resume</b>.
+        </p>
+      )}
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="text-lg font-semibold text-gray-900">Tailor to a job with AI</h2>
         {user && <span className="text-xs text-gray-500">Signed in as {user.email}</span>}

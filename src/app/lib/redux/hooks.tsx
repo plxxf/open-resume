@@ -17,7 +17,7 @@ import {
 } from "lib/redux/settingsSlice";
 import { deepMerge } from "lib/deep-merge";
 import { readImportFromHash, clearImportHash } from "lib/import-from-hash";
-import { JD_KEY, JD_EVENT } from "components/Tailor/api";
+import { JD_KEY, JD_EVENT, FROM_CHECKER_KEY } from "components/Tailor/api";
 import type { Resume } from "lib/redux/types";
 
 export const useAppDispatch: () => AppDispatch = useDispatch;
@@ -79,6 +79,8 @@ export const useSetInitialStore = () => {
       if (imported.jd) {
         try {
           localStorage.setItem(JD_KEY, imported.jd);
+          // Tells the AI panel to bring itself into view and point at the next step.
+          sessionStorage.setItem(FROM_CHECKER_KEY, "1");
         } catch {
           // Ignore
         }

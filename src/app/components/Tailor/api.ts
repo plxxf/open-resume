@@ -233,3 +233,5 @@ export const applyEdits = (
 
 export const JD_KEY = "airesume-jd";
 export const JD_EVENT = "airesume:jd";
+/** Set for one page load when the checker hands over a resume and a job description. */
+export const FROM_CHECKER_KEY = "airesume-from-checker";
