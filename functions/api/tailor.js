@@ -98,7 +98,7 @@ export const onRequestPost = async ({ request, env }) => {
   const user = await getUser(request, env);
   if (!user) return error("login_required", "Sign in with Google to use AI tailoring.", 401);
 
-  const { perUser, site } = limits(env);
+  const { perUser, site } = limits(env, user);
   const used = await usage(env, user.sub);
   if (used.mine >= perUser)
     return error("free_quota_used", `You have used today's ${perUser} free tailoring runs. Try again tomorrow.`, 429);

@@ -98,7 +98,7 @@ export const onRequestPost = async ({ request, env }) => {
   if (!user) return error("login_required", "Sign in with Google to use AI tailoring.", 401);
 
   // Adding confirmed keywords has its own allowance, so it never eats tailoring runs.
-  const { perUser, site } = limits(env);
+  const { perUser, site } = limits(env, user);
   const used = await usage(env, user.sub, "add");
   if (used.mine >= perUser * 2)
     return error("free_quota_used", "You have added keywords many times today. Try again tomorrow.", 429);

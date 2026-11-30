@@ -136,10 +136,24 @@ export const verifyGoogleIdToken = async (token, clientId) => {
 
 const today = () => new Date().toISOString().slice(0, 10); // UTC day
 
-export const limits = (env) => ({
-  perUser: Math.max(0, parseInt(env.FREE_PER_DAY || "3", 10) || 0),
-  site: Math.max(0, parseInt(env.SITE_DAILY_CAP || "300", 10) || 0),
-});
+/** Emails in ADMIN_EMAILS (comma-separated) get unlimited runs, for testing. */
+export const isAdmin = (env, user) =>
+  Boolean(user && user.email) &&
+  String(env.ADMIN_EMAILS || "")
+    .toLowerCase()
+    .split(",")
+    .map((e) => e.trim())
+    .filter(Boolean)
+    .includes(String(user.email).toLowerCase());
+
+export const limits = (env, user) => {
+  const admin = isAdmin(env, user);
+  return {
+    perUser: admin ? 1000 : Math.max(0, parseInt(env.FREE_PER_DAY || "3", 10) || 0),
+    site: admin ? 1e9 : Math.max(0, parseInt(env.SITE_DAILY_CAP || "300", 10) || 0),
+    admin,
+  };
+};
 
 // kind "use" = tailoring runs; "add" = adding confirmed keywords (counted apart).
 export const usage = async (env, sub, kind = "use") => {
