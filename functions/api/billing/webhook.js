@@ -1,8 +1,10 @@
 import { json, error } from "../../../server/lib.js";
-import { verifyStripeSignature, grantSession } from "../../../server/billing.js";
+import { verifyStripeSignature, grantSession, revokePayment } from "../../../server/billing.js";
 
-// Stripe webhook (checkout.session.completed, checkout.session.async_payment_succeeded):
-// grants the purchase even if the buyer closes the tab before returning.
+// Stripe webhook:
+// - checkout.session.completed / checkout.session.async_payment_succeeded grant
+//   the purchase even if the buyer closes the tab before returning;
+// - charge.refunded takes it back once the payment is fully refunded.
 export const onRequestPost = async ({ request, env }) => {
   if (!env.STRIPE_WEBHOOK_SECRET || !env.AIRESUME_KV) return error("not_configured", "Not set up.", 503);
   const payload = await request.text();
@@ -23,6 +25,10 @@ export const onRequestPost = async ({ request, env }) => {
     event.type === "checkout.session.async_payment_succeeded"
   ) {
     await grantSession(env, event.data && event.data.object);
+  }
+  if (event.type === "charge.refunded") {
+    const charge = (event.data && event.data.object) || {};
+    if (charge.refunded) await revokePayment(env, charge.payment_intent);
   }
   return json({ received: true });
 };

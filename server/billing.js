@@ -256,7 +256,53 @@ export const grantSession = async (env, session) => {
     result = { plan: planKey, until: next.lifetime ? null : next.until };
   }
   await env.AIRESUME_KV.put(`paid:${session.id}`, JSON.stringify(result));
+  // Remember what this payment unlocked, so a refund can take it back.
+  if (session.payment_intent) {
+    await env.AIRESUME_KV.put(
+      `pi:${session.payment_intent}`,
+      JSON.stringify({
+        session: session.id,
+        plan: planKey,
+        sub: planKey === "single" ? null : meta.sub,
+        pass: result.pass || null,
+      })
+    );
+  }
   return result;
+};
+
+/**
+ * Takes back what a refunded payment unlocked. Safe to call more than once.
+ * Returns true if something was revoked.
+ */
+export const revokePayment = async (env, paymentIntentId) => {
+  if (!paymentIntentId) return false;
+  const link = await kvJson(env, `pi:${paymentIntentId}`);
+  if (!link || (await env.AIRESUME_KV.get(`revoked:${link.session}`))) return false;
+  if (link.plan === "single" && link.pass) {
+    await env.AIRESUME_KV.delete(`pass:${link.pass}`);
+  } else if (link.sub) {
+    const current = await getPlan(env, link.sub);
+    if (current) {
+      if (link.plan === "lifetime") {
+        current.lifetime = false;
+        if (current.plan === "lifetime") current.plan = current.until > Date.now() ? "sprint" : null;
+        const sold = await kvInt(env, "lifetime:sold");
+        await env.AIRESUME_KV.put("lifetime:sold", String(Math.max(0, sold - 1)));
+      } else {
+        const days = (PLANS[link.plan] && PLANS[link.plan].days) || 0;
+        current.until = Math.max(Date.now(), (current.until || 0) - days * DAY);
+        if (current.until <= Date.now()) current.until = Date.now() - 1;
+      }
+      current.history = [
+        ...(current.history || []),
+        { refunded: link.plan, session: link.session, at: Date.now() },
+      ].slice(-20);
+      await env.AIRESUME_KV.put(`plan:${link.sub}`, JSON.stringify(current));
+    }
+  }
+  await env.AIRESUME_KV.put(`revoked:${link.session}`, String(Date.now()));
+  return true;
 };
 
 /** Verifies a Stripe-Signature header (v1, HMAC-SHA256, 5 minute tolerance). */
