@@ -95,11 +95,13 @@ Before listing one, check the whole resume: if it already shows the same kind of
 - "note": an example of what counts, in a few words (e.g. "near-miss reports, root-cause analysis, accident reports").
 - "target" and "entry": where it would fit best in this resume: the work/projects/education entry index it most likely belongs to, or "skills" (entry 0) for a tool or certification, or "summary" (entry 0).
 "why": one short sentence explaining the change in terms of the job.
-"remove": cut what does not help this application, so the resume reads as made for this job and fits its page target (one page for students and new graduates unless they have several years of relevant work). For each cut:
+"remove": cut what does not help this application, so the resume reads as made for this job and fits its page target (one page for students and new graduates unless they have several years of relevant work). Prefer trimming bullets over cutting whole entries. List the most clearly irrelevant cuts first. For each cut:
 - "bullet" = index of a bullet to delete, or -1 to delete the whole entry.
-- Cut bullets unrelated to this job, repetitive bullets that say the same thing as another, and minor details. Cut a whole entry only if it is unrelated to this job AND the resume has enough stronger content without it (e.g. an old, unrelated side role).
+- Cut bullets unrelated to this job, repetitive bullets that say the same thing as another, and minor details.
+- Keep transferable experience: anything showing skills this job values even in another field (for a safety role: construction sites, monitoring, risk, compliance, inspections, documentation, training, leadership). Trim such an entry to its most relevant bullets instead of cutting it.
+- Cut a whole entry only if nothing in it relates to this job. Never cut more than about a third of the entries in a section.
 - Never cut the most recent work entry, any degree (education entry; you may cut its bullets), or the only entry of a section. Keep at least one bullet in every entry you keep. Do not both edit and cut the same bullet.
-- If the resume is already over its page target, cut more; if it is short, cut only what is clearly irrelevant. Return [] if nothing should go.
+- If the resume is over its page target, trim more bullets; if it is short, cut only what is clearly irrelevant. Return [] if nothing should go.
 - "why": one short sentence in terms of this job (e.g. "Software work is unrelated to this EHS role").`
 
 const items = (line) =>
@@ -140,6 +142,10 @@ const guardRemovals = (resume, list, edited) => {
     if (!Array.isArray(entries) || !entries[entry]) continue;
     if (bullet === -1) {
       if (entries.length < 2) continue; // only entry of its section
+      // At most a third of a section's entries go (in the model's order: most irrelevant first).
+      const cap = Math.floor(entries.length / 3);
+      const already = [...wholeEntries].filter((k) => k.startsWith(`${target}:`)).length;
+      if (already >= cap) continue;
       if (target === "education") continue; // degrees stay; only their bullets can go
       if (target === "work" && entry === 0) continue; // most recent job
       wholeEntries.add(`${target}:${entry}`);
