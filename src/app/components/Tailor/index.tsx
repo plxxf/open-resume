@@ -152,7 +152,7 @@ export const TailorPanel = () => {
     const gone = cuts.filter((c) => c.bullet < 0);
     if (gone.length)
       setMissing((list) =>
-        list.map((m) => {
+        list.map((m): MissingKeyword => {
           if (m.target !== "work" && m.target !== "projects" && m.target !== "education") return m;
           const removed = gone.filter((c) => c.target === m.target);
           if (removed.some((c) => c.entry === m.entry)) return { ...m, target: "work", entry: 0 };
