@@ -100,8 +100,8 @@ export const SiteFooter = () => {
         <div className="foot-brand">
           <Brand />
           <p>
-            Tailor your resume, build a better career. The airesume editor runs
-            in your browser; your resume is not uploaded.
+            Tailor your resume, build a better career. Your resume stays in
+            your browser unless you use AI tailoring.
           </p>
         </div>
         <div className="foot-col">
@@ -119,13 +119,6 @@ export const SiteFooter = () => {
       </div>
       <div className="foot-row">
         <span>© 2026 airesume.blog</span>
-        <span>
-          Based on{" "}
-          <a href="https://github.com/xitanggg/open-resume">OpenResume</a> by
-          Xitang Zhao ·{" "}
-          <a href="https://www.gnu.org/licenses/agpl-3.0.html">AGPL-3.0</a> ·{" "}
-          <a href="https://github.com/plxxf/open-resume">Source code</a>
-        </span>
       </div>
     </footer>
   );
