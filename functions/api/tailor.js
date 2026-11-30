@@ -158,6 +158,7 @@ Hard rules:
 - Use ONLY facts already in that bullet or entry. Never add a tool, skill, employer, title, date, number, metric, result or achievement the resume does not state.
 - Keep every number exactly as written; do not add new ones.
 - Write in the resume's language. No first-person pronouns.
+- Awards, honors, certificates and scholarships: keep the official name, issuer, rank and year exactly as written. Only reorder or add a few words on why it matters for this job; otherwise leave it unchanged.
 "entry" and "bullet" are the indexes shown in ENTRIES TO REWRITE. "why": one short sentence on how the change fits the job.`;
 
 /** Section parts to rewrite in parallel: [target, entry indexes]. Long sections are split. */
@@ -371,6 +372,9 @@ export const onRequestPost = async ({ request, env }) => {
       if (before === undefined || !e.after || e.after === before) return false;
       if (e.after.length > Math.max(400, (before || "").length * 2 + 120)) return false;
       if (numbersIn(e.after).some((n) => !known.has(n))) return false;
+      // Never drop a number (a year, count or percentage) the line had.
+      const kept = new Set(numbersIn(e.after));
+      if (numbersIn(before || "").some((n) => !kept.has(n))) return false;
       const lowerAfter = e.after.toLowerCase();
       if (absent.some((k) => lowerAfter.includes(k))) return false;
       const key = `${e.target}:${e.entry}:${e.bullet}`;
