@@ -10,6 +10,7 @@ const APP_LINKS = [
   ["/", "Import"],
   ["/resume-builder", "Editor"],
   ["/resume-parser", "How ATS reads your PDF"],
+  ["/pricing", "Pricing"],
 ] as const;
 
 const SITE_LINKS = [

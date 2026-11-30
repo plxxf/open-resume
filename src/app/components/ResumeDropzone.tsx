@@ -6,6 +6,7 @@ import {
   XMarkIcon,
 } from "@heroicons/react/24/outline";
 import { parseResumeFromPdf } from "lib/parse-resume-from-pdf";
+import { setAiEdited } from "components/Tailor/api";
 import {
   getHasUsedAppBefore,
   saveStateToLocalStorage,
@@ -86,6 +87,7 @@ export const ResumeDropzone = ({
     setError("");
     try {
       const { customTitle, ...resume } = await parseResumeFromPdf(file.fileUrl);
+      setAiEdited(false); // a fresh resume, not changed by AI yet
       const settings = deepClone(initialSettings);
       // Sections such as Awards land in the custom section: show it, under the
       // resume's own heading.

@@ -221,6 +221,13 @@ body {
   color: #64748b;
   margin-top: 2px !important;
 }
+.nav-menu-upgrade {
+  display: block;
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--primary);
+}
 .nav-menu button {
   margin-top: 12px;
   width: 100%;

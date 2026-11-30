@@ -17,6 +17,20 @@ import {
 } from "components/fonts/hooks";
 import { NonEnglishFontsCSSLazyLoader } from "components/fonts/NonEnglishFontsCSSLoader";
 import { showOriginal, useCompare } from "components/Tailor/compare";
+import { useAuth } from "components/Auth/auth";
+
+/** Diagonal "airesume preview" marks over the preview of a locked resume. */
+const Watermark = () => (
+  <div
+    aria-hidden="true"
+    className="pointer-events-none absolute inset-0 z-10 overflow-hidden"
+    style={{
+      backgroundImage:
+        "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='320' height='220'><text x='20' y='140' transform='rotate(-28 160 110)' font-family='Arial' font-size='26' font-weight='700' fill='rgba(37,99,235,0.16)'>airesume preview</text></svg>\")",
+      backgroundRepeat: "repeat",
+    }}
+  />
+);
 
 /** Thin one-line notice on top of the preview while it shows the old version. */
 const BeforeBanner = () => (
@@ -39,6 +53,8 @@ export const Resume = () => {
   const resume = useAppSelector(selectResume);
   const settings = useAppSelector(selectSettings);
   const compare = useCompare();
+  const { aiEdited, access } = useAuth();
+  const locked = aiEdited && !access.canExport;
   // The preview can show the resume before AI changes; downloads never do.
   const shown = compare.showing && compare.original ? compare.original : resume;
   // Editing while viewing "Before" switches back, so the preview matches the form.
@@ -60,6 +76,15 @@ export const Resume = () => {
         <FlexboxSpacer maxWidth={50} className="hidden md:block" />
         <div className="relative">
           {compare.showing && compare.original && <BeforeBanner />}
+          {locked && <Watermark />}
+          {locked && (
+            <a
+              href="/pricing"
+              className="absolute bottom-[calc(var(--resume-control-bar-height)+12px)] left-1/2 z-20 -translate-x-1/2 whitespace-nowrap rounded-full bg-blue-600 px-4 py-1.5 text-xs font-semibold text-white shadow-lg hover:bg-blue-700"
+            >
+              Preview only · Unlock download
+            </a>
+          )}
           <section
             id="resume-preview"
             className="h-[calc(100vh-var(--top-nav-bar-height)-var(--resume-control-bar-height))] overflow-y-auto overflow-x-hidden md:p-[var(--resume-padding)]">

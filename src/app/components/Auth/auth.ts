@@ -1,10 +1,18 @@
 "use client";
 import { useSyncExternalStore } from "react";
 import {
+  AI_EDITED_EVENT,
+  startCheckout,
+  type PlanKey,
+  NO_ACCESS,
+  confirmCheckout,
   getConfig,
   getMe,
+  readAiEdited,
+  savePass,
   signIn,
   signOut,
+  type Access,
   type ApiError,
   type TailorUser,
 } from "components/Tailor/api";
@@ -24,11 +32,15 @@ export interface AuthState {
   loaded: boolean;
   aiReady: boolean;
   googleClientId: string;
-  freePerDay: number;
+  freeRuns: number;
+  paymentsReady: boolean;
   user: TailorUser | null;
-  /** Runs left today and the daily allowance for this user. */
-  left: number | null;
-  perDay: number | null;
+  /** What this visitor may do: run AI, export AI-tailored resumes. */
+  access: Access;
+  /** This browser's resume has been changed by AI. */
+  aiEdited: boolean;
+  /** Result of coming back from Stripe, shown once. */
+  purchase: { plan: string; restoreUrl?: string } | null;
   /** Sign-in dialog: open, and why (shown as its subtitle). */
   dialog: { open: boolean; reason: string };
   error: string;
@@ -38,10 +50,12 @@ let state: AuthState = {
   loaded: false,
   aiReady: false,
   googleClientId: "",
-  freePerDay: 0,
+  freeRuns: 0,
+  paymentsReady: false,
   user: null,
-  left: null,
-  perDay: null,
+  access: NO_ACCESS,
+  aiEdited: false,
+  purchase: null,
   dialog: { open: false, reason: "" },
   error: "",
 };
@@ -58,21 +72,54 @@ const subscribe = (l: () => void) => {
 /** What to do once the user has signed in from the dialog (e.g. run tailoring). */
 let afterSignIn: (() => void) | null = null;
 
-const applyMe = (me: { user: TailorUser | null; left?: number; perDay?: number }) =>
-  set({
-    user: me.user,
-    left: me.user ? me.left ?? null : null,
-    perDay: me.user ? me.perDay ?? null : null,
-  });
+const applyMe = (me: { user: TailorUser | null; access: Access }) =>
+  set({ user: me.user, access: me.access || NO_ACCESS });
+
+/** Re-reads what this visitor may do (after a run, a purchase or sign-in). */
+export const refreshAccess = () =>
+  getMe()
+    .then(applyMe)
+    .catch(() => undefined);
+
+/** Back from Stripe (or a restore link): ?checkout=cs_... */
+const handleCheckoutReturn = async () => {
+  const url = new URL(window.location.href);
+  const id = url.searchParams.get("checkout");
+  if (!id) return;
+  url.searchParams.delete("checkout");
+  window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+  try {
+    const r = await confirmCheckout(id);
+    if (r.pass) savePass(r.pass);
+    set({
+      purchase: {
+        plan: r.plan,
+        // A one-resume pass lives in this browser; this link brings it back elsewhere.
+        restoreUrl: r.pass ? `${url.origin}/resume-builder?checkout=${id}` : undefined,
+      },
+    });
+  } catch (e) {
+    set({ error: (e as ApiError).message || "We could not confirm the payment." });
+  }
+};
 
 let started = false;
 const load = () => {
   if (started) return;
   started = true;
+  set({ aiEdited: readAiEdited() });
+  window.addEventListener(AI_EDITED_EVENT, () => set({ aiEdited: readAiEdited() }));
   getConfig()
-    .then((c) => {
-      set({ aiReady: c.aiReady, googleClientId: c.googleClientId, freePerDay: c.freePerDay });
-      return c.aiReady ? getMe().then(applyMe) : undefined;
+    .then(async (c) => {
+      set({
+        aiReady: c.aiReady,
+        googleClientId: c.googleClientId,
+        freeRuns: c.freeRuns,
+        paymentsReady: c.paymentsReady,
+      });
+      if (!c.aiReady) return;
+      await handleCheckoutReturn();
+      return getMe().then(applyMe);
     })
     .catch(() => set({ aiReady: false }))
     .finally(() => set({ loaded: true }));
@@ -90,8 +137,12 @@ export const useAuth = () => {
 /** Current state, read outside React (e.g. in a callback that runs after sign-in). */
 export const getAuthState = () => state;
 
-export const setLeft = (left: number | null) => set({ left });
-export const markSignedOut = () => set({ user: null, left: null, perDay: null });
+export const setAccess = (access: Access) => set({ access });
+export const clearPurchase = () => set({ purchase: null });
+export const markSignedOut = () => {
+  set({ user: null });
+  refreshAccess(); // a one-resume pass may still apply
+};
 
 export const openSignIn = (reason = "", then?: () => void) => {
   afterSignIn = then || null;
@@ -121,6 +172,25 @@ export const logout = () =>
   signOut().finally(() => {
     markSignedOut();
   });
+
+/**
+ * Starts checkout for a plan. Account plans ask for sign-in first and then
+ * continue. Resolves with an error message if checkout could not start.
+ */
+export const buyPlan = (plan: PlanKey, back = "/resume-builder"): Promise<string | null> => {
+  if (plan !== "single" && !state.user) {
+    openSignIn("Sign in first, so your plan is saved to your account.", () => {
+      buyPlan(plan, back);
+    });
+    return Promise.resolve(null);
+  }
+  return startCheckout(plan, back)
+    .then((r) => {
+      window.location.href = r.url;
+      return null;
+    })
+    .catch((e: ApiError) => e.message || "Payment could not start. Please try again.");
+};
 
 const loadGoogleScript = () =>
   new Promise<void>((resolve, reject) => {

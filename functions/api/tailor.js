@@ -3,9 +3,6 @@ import {
   error,
   sameOrigin,
   getUser,
-  limits,
-  usage,
-  addUsage,
   missingConfig,
 } from "../../server/lib.js";
 import {
@@ -18,6 +15,15 @@ import {
   beforeOf,
   callOpenAI,
 } from "../../server/resume.js";
+import { publicAccess } from "../../server/access-view.js";
+import {
+  getAccess,
+  consumeRun,
+  denyRun,
+  settings as planSettings,
+  freeRunsToday,
+  passFrom,
+} from "../../server/billing.js";
 
 // Rewrites resume wording for one job description with the OpenAI API.
 // Rules: only facts already in the resume, every change is returned as a
@@ -314,15 +320,18 @@ export const onRequestPost = async ({ request, env }) => {
   const missingCfg = missingConfig(env, ["OPENAI_API_KEY", "SESSION_SECRET", "AIRESUME_KV"]);
   if (missingCfg.length) return error("not_configured", "AI tailoring is not set up yet.", 503);
 
+  // Signed-in account (free or paid plan) or a one-resume pass from this browser.
   const user = await getUser(request, env);
-  if (!user) return error("login_required", "Sign in with Google to use AI tailoring.", 401);
-
-  const { perUser, site } = limits(env, user);
-  const used = await usage(env, user.sub);
-  if (used.mine >= perUser)
-    return error("free_quota_used", `You have used today's ${perUser} free tailoring runs. Try again tomorrow.`, 429);
-  if (used.all >= site)
-    return error("busy", "AI tailoring is busy today. Please try again tomorrow.", 429);
+  const passToken = passFrom(request);
+  const access = await getAccess(env, user, passToken);
+  const ps = planSettings(env);
+  if (!access.canRun) {
+    const [code, message] = denyRun(access, ps);
+    return error(code, message, code === "login_required" ? 401 : 402);
+  }
+  if (access.kind === "free" && (await freeRunsToday(env)) >= ps.siteFreeCap)
+    return error("busy", "Free AI runs are busy today. Please try again tomorrow, or choose a plan.", 429);
+  const caller = user || { sub: `pass:${passToken.slice(0, 16)}` };
 
   let body;
   try {
@@ -343,8 +352,8 @@ export const onRequestPost = async ({ request, env }) => {
   }`;
   const jobs = sectionJobs(resume);
   const [main, ...parts] = await Promise.allSettled([
-    callOpenAI(env, user, SYSTEM, prompt, "tailor", SCHEMA),
-    ...jobs.map(([target, entries]) => rewriteSection(env, user, jd, resume, target, entries)),
+    callOpenAI(env, caller, SYSTEM, prompt, "tailor", SCHEMA),
+    ...jobs.map(([target, entries]) => rewriteSection(env, caller, jd, resume, target, entries)),
   ]);
   if (main.status !== "fulfilled")
     return error("upstream_error", "The AI service is busy. Nothing was used; please try again.", 500);
@@ -412,6 +421,7 @@ export const onRequestPost = async ({ request, env }) => {
 
   const remove = guardRemovals(resume, out.remove, seen);
 
-  await addUsage(env, user.sub, used);
-  return json({ edits, skills, missing, remove, left: Math.max(0, perUser - used.mine - 1) });
+  await consumeRun(env, user, passToken, access);
+  const after = await getAccess(env, user, passToken);
+  return json({ edits, skills, missing, remove, access: publicAccess(after) });
 };

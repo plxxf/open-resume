@@ -1,6 +1,13 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { getAuthState, markSignedOut, openSignIn, setLeft, useAuth } from "components/Auth/auth";
+import {
+  clearPurchase,
+  getAuthState,
+  markSignedOut,
+  openSignIn,
+  setAccess,
+  useAuth,
+} from "components/Auth/auth";
 import { rememberOriginal, showOriginal, useCompare } from "components/Tailor/compare";
 import { selectSettings } from "lib/redux/settingsSlice";
 import { downloadWord } from "lib/export-word";
@@ -14,7 +21,9 @@ import {
   addKeywords,
   JD_KEY,
   applyEdits,
+  setAiEdited,
   tailor,
+  type Access,
   type MissingKeyword,
   type TailorEdit,
   type TailorResult,
@@ -66,6 +75,20 @@ const EditItem = ({
   </li>
 );
 
+/** One line under the Tailor button about what this visitor has left. */
+const runNote = (a: Access, freeRuns: number) => {
+  if (a.kind === "none")
+    return `${freeRuns} free AI ${freeRuns === 1 ? "run" : "runs"} with a Google sign-in`;
+  if (a.kind === "free")
+    return a.runsLeft
+      ? `${a.runsLeft} free AI ${a.runsLeft === 1 ? "run" : "runs"} left`
+      : "Free AI run used";
+  if (a.kind === "pass") return `${a.runsLeft} AI ${a.runsLeft === 1 ? "run" : "runs"} left on your pass`;
+  if (a.kind === "plan" && a.fairUseLeft !== null && a.fairUseLeft < 5)
+    return `${a.fairUseLeft} AI runs left today`;
+  return "";
+};
+
 const readJd = () => {
   try {
     return localStorage.getItem(JD_KEY) || "";
@@ -80,10 +103,13 @@ export const TailorPanel = () => {
 
   const auth = useAuth();
   const compare = useCompare();
-  const { user, left, perDay } = auth;
+  const { user, access } = auth;
   const [jd, setJd] = useState("");
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ text: string; bad?: boolean } | null>(null);
+  // upgrade: also show a link to the plans.
+  const [message, setMessage] = useState<{ text: string; bad?: boolean; upgrade?: boolean } | null>(
+    null
+  );
   const [result, setResult] = useState<TailorResult | null>(null);
   const [picked, setPicked] = useState<boolean[]>([]);
   const [pickSkills, setPickSkills] = useState(true);
@@ -129,9 +155,21 @@ export const TailorPanel = () => {
   };
 
   const run = () => {
-    if (!getAuthState().user) {
-      // Sign in first, then carry on with this run.
+    const now = getAuthState().access;
+    if (now.kind === "none") {
+      // Sign in (or buy a one-resume pass), then carry on with this run.
       openSignIn("Sign in to tailor your resume to this job.", () => runRef.current());
+      return;
+    }
+    if (!now.canRun && (now.kind === "free" || now.kind === "pass") && getAuthState().paymentsReady) {
+      setMessage({
+        text:
+          now.kind === "free"
+            ? "You have used your free AI run. Choose a plan to keep tailoring and to download."
+            : "This resume pass has no AI runs left. Choose a plan to keep tailoring.",
+        bad: true,
+        upgrade: true,
+      });
       return;
     }
     setFromChecker(false);
@@ -153,13 +191,17 @@ export const TailorPanel = () => {
         setPicked(r.edits.map(() => true));
         setPickedCuts(r.remove.map(() => true));
         setPickSkills(true);
-        setLeft(r.left);
+        setAccess(r.access);
         if (!r.edits.length && !r.skills.length && !r.remove.length)
           setMessage({ text: "No changes suggested: your wording already fits this job well." });
       })
       .catch((e: ApiError) => {
         if (e.code === "login_required") markSignedOut();
-        setMessage({ text: e.message, bad: true });
+        setMessage({
+          text: e.message,
+          bad: true,
+          upgrade: ["free_quota_used", "pass_used"].includes(e.code),
+        });
       })
       .finally(() => setBusy(false));
   };
@@ -169,6 +211,7 @@ export const TailorPanel = () => {
     const chosen = result.edits.filter((_, i) => picked[i]);
     const cuts = result.remove.filter((_, i) => pickedCuts[i]);
     const next = applyEdits(resume, chosen, pickSkills ? result.skills : null, [], cuts);
+    if (chosen.length || cuts.length || pickSkills) setAiEdited(true);
     rememberOriginal(resume);
     showOriginal(false);
     setUndo(resume);
@@ -215,12 +258,22 @@ export const TailorPanel = () => {
     window.setTimeout(() => el.classList.remove("ring-4", "ring-blue-300"), 1500);
   };
   const settings = useAppSelector(selectSettings);
+  // A resume changed by AI needs a plan (or pass) to export.
+  const exportLocked = auth.aiEdited && !access.canExport;
+  const lockedMessage = () =>
+    setMessage({
+      text: "Downloading a resume tailored with AI needs a plan or a one-resume pass. Your edits are kept.",
+      bad: true,
+      upgrade: true,
+    });
   const downloadWordFile = () => {
+    if (exportLocked) return lockedMessage();
     downloadWord(resume, settings, `${resume.profile.name || "Resume"} - Resume`).catch((e: Error) =>
       setMessage({ text: e.message || "The Word file could not be created.", bad: true })
     );
   };
   const downloadResume = () => {
+    if (exportLocked) return lockedMessage();
     const link = document.getElementById("resume-download") as HTMLAnchorElement | null;
     if (link && link.href) link.click();
     else setMessage({ text: "The PDF is still being prepared. Try again in a moment.", bad: true });
@@ -243,6 +296,7 @@ export const TailorPanel = () => {
       .then((r) => {
         // The user already confirmed these: add them straight away (Undo is there).
         const next = applyEdits(resume, r.edits, null, r.skills);
+        if (r.edits.length || r.skills.length) setAiEdited(true);
         rememberOriginal(resume);
         showOriginal(false);
         setUndo(resume);
@@ -294,6 +348,30 @@ export const TailorPanel = () => {
         <h2 className="text-lg font-semibold text-gray-900">Tailor to a job with AI</h2>
         {user && <span className="text-xs text-gray-500">Signed in as {user.email}</span>}
       </div>
+      {auth.purchase && (
+        <div className="rounded-md border border-green-200 bg-green-50 p-3 text-sm text-gray-900" role="status">
+          <p className="font-semibold">Payment received. Thank you!</p>
+          {auth.purchase.restoreUrl ? (
+            <>
+              <p className="mt-1">
+                Your one-resume pass is active in this browser. To use it on another device,
+                open this link there (keep it private):
+              </p>
+              <input
+                readOnly
+                className="mt-1 block w-full rounded border border-gray-300 bg-white px-2 py-1 text-xs"
+                value={auth.purchase.restoreUrl}
+                onFocus={(e) => e.target.select()}
+              />
+            </>
+          ) : (
+            <p className="mt-1">Your plan is active on this account. AI tailoring and downloads are unlocked.</p>
+          )}
+          <button type="button" className="mt-2 text-xs underline" onClick={clearPurchase}>
+            Dismiss
+          </button>
+        </div>
+      )}
       <p className="text-sm text-gray-600">
         Paste the job description. AI rewrites your summary and bullet points in
         the job&apos;s language using only facts already in your resume. Then
@@ -319,22 +397,15 @@ export const TailorPanel = () => {
             type="button"
             className="btn-primary"
             onClick={run}
-            disabled={busy || (Boolean(user) && left === 0)}
+            disabled={busy}
           >
             {busy ? "Tailoring…" : "Tailor my resume"}
           </button>
-          {!user ? (
-            <span className="text-sm text-gray-500">
-              Free with a Google sign-in · {auth.freePerDay} runs a day
-            </span>
-          ) : (
-            left !== null &&
-            perDay !== null &&
-            perDay < 1000 && (
-              <span className="text-sm text-gray-500">
-                {left} of {perDay} free runs left today
-              </span>
-            )
+          <span className="text-sm text-gray-500">{runNote(access, auth.freeRuns)}</span>
+          {(access.kind === "free" || access.kind === "pass" || access.kind === "none") && (
+            <a href="/pricing" className="text-sm font-medium text-blue-700 underline">
+              Plans
+            </a>
           )}
         </div>
       )}
@@ -342,6 +413,11 @@ export const TailorPanel = () => {
       {message && (
         <p className={`text-sm ${message.bad ? "text-red-600" : "text-gray-700"}`} role="status">
           {message.text}{" "}
+          {message.upgrade && (
+            <a href="/pricing" className="font-semibold text-blue-700 underline">
+              See plans
+            </a>
+          )}{" "}
           {undo && (
             <button type="button" className="underline" onClick={revert}>
               Undo
@@ -545,7 +621,7 @@ export const TailorPanel = () => {
                 type="button"
                 className="btn-primary"
                 onClick={runAdd}
-                disabled={busy || !ticked.length || !user}
+                disabled={busy || !ticked.length || access.kind === "none"}
               >
                 {busy ? "Adding…" : ticked.length ? `Add ${ticked.length} to my resume` : "Add to my resume"}
               </button>

@@ -1,0 +1,288 @@
+// Plans, access and Stripe. Stripe is called over its REST API (no SDK), so
+// this runs as-is on Cloudflare Pages Functions.
+//
+// Access rules
+// - Free (signed in): FREE_RUNS AI runs in total per account (default 1).
+//   Resumes changed by AI cannot be exported.
+// - One resume pass ($9.9, no sign-in): a token kept in the browser, with
+//   PASS_RUNS AI runs (default 3) and exports for PASS_DAYS days (default 7).
+// - 30-day sprint, quarterly, annual, lifetime (signed in): AI runs and exports, with a
+//   fair-use cap of FAIR_USE_PER_DAY runs a day (default 30).
+// - ADMIN_EMAILS: unlimited, for testing.
+
+import { isAdmin } from "./lib.js";
+
+const DAY = 864e5;
+
+export const PLANS = {
+  single: { name: "One resume", amount: 990, account: false },
+  sprint: { name: "30-day sprint", amount: 1990, account: true, days: 30 },
+  quarter: { name: "Quarterly", amount: 3990, account: true, days: 90 },
+  annual: { name: "Annual", amount: 9900, account: true, days: 365 },
+  lifetime: { name: "Lifetime", amount: 19900, account: true, days: null },
+};
+
+const num = (v, d) => {
+  const n = parseInt(v || "", 10);
+  return Number.isFinite(n) && n >= 0 ? n : d;
+};
+export const settings = (env) => ({
+  freeRuns: num(env.FREE_RUNS, 1),
+  passRuns: num(env.PASS_RUNS, 3),
+  passDays: num(env.PASS_DAYS, 7),
+  fairUse: num(env.FAIR_USE_PER_DAY, 30),
+  lifetimeSeats: num(env.LIFETIME_SEATS, 200),
+  siteFreeCap: num(env.SITE_DAILY_CAP, 300),
+});
+
+const today = () => new Date().toISOString().slice(0, 10);
+const kvInt = async (env, key) => parseInt((await env.AIRESUME_KV.get(key)) || "0", 10);
+const kvJson = async (env, key) => {
+  const v = await env.AIRESUME_KV.get(key);
+  try {
+    return v ? JSON.parse(v) : null;
+  } catch {
+    return null;
+  }
+};
+
+export const getPlan = (env, sub) => kvJson(env, `plan:${sub}`);
+export const getPass = (env, token) =>
+  token && /^[A-Za-z0-9_-]{20,64}$/.test(token) ? kvJson(env, `pass:${token}`) : null;
+export const passFrom = (request) => request.headers.get("x-airesume-pass") || "";
+
+const planActive = (plan) => Boolean(plan && (plan.lifetime || (plan.until && plan.until > Date.now())));
+
+/**
+ * What this visitor may do right now.
+ * kind: admin | plan | pass | free | none
+ */
+export const getAccess = async (env, user, passToken) => {
+  const s = settings(env);
+  if (user && isAdmin(env, user))
+    return { kind: "admin", canRun: true, canExport: true, runsLeft: null };
+
+  if (user) {
+    const plan = await getPlan(env, user.sub);
+    if (planActive(plan)) {
+      const usedToday = await kvInt(env, `use:${today()}:${user.sub}`);
+      return {
+        kind: "plan",
+        plan: plan.lifetime ? "lifetime" : plan.plan,
+        until: plan.lifetime ? null : plan.until,
+        canRun: usedToday < s.fairUse,
+        canExport: true,
+        runsLeft: null,
+        fairUseLeft: Math.max(0, s.fairUse - usedToday),
+      };
+    }
+  }
+
+  const pass = await getPass(env, passToken);
+  if (pass && pass.until > Date.now()) {
+    return {
+      kind: "pass",
+      until: pass.until,
+      canRun: pass.runs > 0,
+      canExport: true,
+      runsLeft: pass.runs,
+    };
+  }
+
+  // Until Stripe is connected nobody can pay, so the old free rules apply:
+  // a few runs a day and downloads allowed.
+  if (user && !env.STRIPE_SECRET_KEY) {
+    const usedToday = await kvInt(env, `use:${today()}:${user.sub}`);
+    const perDay = num(env.FREE_PER_DAY, 3);
+    return {
+      kind: "free",
+      prelaunch: true,
+      canRun: usedToday < perDay,
+      canExport: true,
+      runsLeft: Math.max(0, perDay - usedToday),
+      freeRuns: perDay,
+    };
+  }
+
+  if (user) {
+    const used = await kvInt(env, `free:${user.sub}`);
+    return {
+      kind: "free",
+      canRun: used < s.freeRuns,
+      canExport: false,
+      runsLeft: Math.max(0, s.freeRuns - used),
+      freeRuns: s.freeRuns,
+    };
+  }
+  return { kind: "none", canRun: false, canExport: false, runsLeft: 0 };
+};
+
+/** Counts one AI tailoring run against whatever allowed it. */
+export const consumeRun = async (env, user, passToken, access) => {
+  if (access.kind === "admin") return;
+  if (access.kind === "plan" || access.prelaunch) {
+    const key = `use:${today()}:${user.sub}`;
+    await env.AIRESUME_KV.put(key, String((await kvInt(env, key)) + 1), {
+      expirationTtl: 60 * 60 * 48,
+    });
+    return;
+  }
+  if (access.kind === "pass") {
+    const pass = await getPass(env, passToken);
+    if (pass) {
+      pass.runs = Math.max(0, pass.runs - 1);
+      await env.AIRESUME_KV.put(`pass:${passToken}`, JSON.stringify(pass), {
+        expiration: Math.floor(pass.until / 1000) + 30 * 86400,
+      });
+    }
+    return;
+  }
+  if (access.kind === "free") {
+    const key = `free:${user.sub}`;
+    await env.AIRESUME_KV.put(key, String((await kvInt(env, key)) + 1));
+    const all = `free:${today()}:_all`;
+    await env.AIRESUME_KV.put(all, String((await kvInt(env, all)) + 1), {
+      expirationTtl: 60 * 60 * 48,
+    });
+  }
+};
+
+/** Free runs across the site today, to cap AI spend from free accounts. */
+export const freeRunsToday = (env) => kvInt(env, `free:${today()}:_all`);
+
+export const lifetimeLeft = async (env) =>
+  Math.max(0, settings(env).lifetimeSeats - (await kvInt(env, "lifetime:sold")));
+
+/** The message and code to show when a run is not allowed. */
+export const denyRun = (access, s) => {
+  if (access.kind === "plan")
+    return ["fair_use", `You have used today's ${s.fairUse} AI runs. Try again tomorrow.`];
+  if (access.kind === "pass")
+    return ["pass_used", "This resume pass has no AI runs left. Choose a plan to keep tailoring."];
+  if (access.kind === "free" && access.prelaunch)
+    return ["daily_limit", "You have used today's free AI runs. Try again tomorrow."];
+  if (access.kind === "free")
+    return [
+      "free_quota_used",
+      `You have used your free AI ${s.freeRuns === 1 ? "run" : "runs"}. Choose a plan to keep tailoring and to download.`,
+    ];
+  return ["login_required", "Sign in with Google, or get a one-resume pass, to use AI tailoring."];
+};
+
+// ---------- Stripe ----------
+
+const form = (obj, prefix = "", out = []) => {
+  for (const [k, v] of Object.entries(obj)) {
+    if (v === undefined || v === null) continue;
+    const key = prefix ? `${prefix}[${k}]` : k;
+    if (typeof v === "object") form(v, key, out);
+    else out.push(`${encodeURIComponent(key)}=${encodeURIComponent(String(v))}`);
+  }
+  return out;
+};
+
+export const stripe = async (env, method, path, params) => {
+  const res = await fetch(`https://api.stripe.com/v1/${path}`, {
+    method,
+    headers: {
+      authorization: `Bearer ${env.STRIPE_SECRET_KEY}`,
+      "content-type": "application/x-www-form-urlencoded",
+    },
+    body: params ? form(params).join("&") : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    console.log("stripe error", res.status, JSON.stringify(data).slice(0, 500));
+    const e = new Error((data.error && data.error.message) || "Stripe error");
+    e.status = res.status;
+    throw e;
+  }
+  return data;
+};
+
+const randomToken = () => {
+  const bytes = crypto.getRandomValues(new Uint8Array(24));
+  let bin = "";
+  bytes.forEach((b) => (bin += String.fromCharCode(b)));
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+};
+
+/**
+ * Grants what a paid Checkout Session bought. Safe to call more than once for
+ * the same session (the success page and the webhook both call it).
+ * Returns { plan, pass? }.
+ */
+export const grantSession = async (env, session) => {
+  if (!session || session.payment_status !== "paid") return null;
+  const done = await kvJson(env, `paid:${session.id}`);
+  if (done) return done;
+
+  const meta = session.metadata || {};
+  const planKey = meta.plan;
+  const plan = PLANS[planKey];
+  if (!plan) return null;
+  const s = settings(env);
+  let result;
+
+  if (planKey === "single") {
+    const token = randomToken();
+    const until = Date.now() + s.passDays * DAY;
+    await env.AIRESUME_KV.put(
+      `pass:${token}`,
+      JSON.stringify({
+        runs: s.passRuns,
+        until,
+        email: (session.customer_details && session.customer_details.email) || "",
+        session: session.id,
+      }),
+      { expiration: Math.floor(until / 1000) + 30 * 86400 }
+    );
+    result = { plan: planKey, pass: token, until };
+  } else {
+    const sub = meta.sub;
+    if (!sub) return null;
+    const current = (await getPlan(env, sub)) || {};
+    const next = { ...current, email: meta.email || current.email || "" };
+    if (planKey === "lifetime") {
+      next.lifetime = true;
+      next.plan = "lifetime";
+      await env.AIRESUME_KV.put("lifetime:sold", String((await kvInt(env, "lifetime:sold")) + 1));
+    } else {
+      const from = current.until && current.until > Date.now() ? current.until : Date.now();
+      next.until = from + plan.days * DAY;
+      if (!next.lifetime) next.plan = planKey;
+    }
+    next.history = [...(current.history || []), { plan: planKey, session: session.id, at: Date.now() }].slice(-20);
+    await env.AIRESUME_KV.put(`plan:${sub}`, JSON.stringify(next));
+    result = { plan: planKey, until: next.lifetime ? null : next.until };
+  }
+  await env.AIRESUME_KV.put(`paid:${session.id}`, JSON.stringify(result));
+  return result;
+};
+
+/** Verifies a Stripe-Signature header (v1, HMAC-SHA256, 5 minute tolerance). */
+export const verifyStripeSignature = async (payload, header, secret) => {
+  const parts = Object.fromEntries(
+    String(header || "")
+      .split(",")
+      .map((p) => p.split("="))
+      .filter((p) => p.length === 2)
+  );
+  const t = parts.t;
+  const sigs = String(header || "")
+    .split(",")
+    .filter((p) => p.startsWith("v1="))
+    .map((p) => p.slice(3));
+  if (!t || !sigs.length) return false;
+  if (Math.abs(Date.now() / 1000 - Number(t)) > 300) return false;
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const mac = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${t}.${payload}`));
+  const hex = [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return sigs.some((s) => s.length === hex.length && s === hex);
+};

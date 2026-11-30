@@ -1,14 +1,15 @@
-import { json, getUser, limits, usage } from "../../server/lib.js";
+import { json, getUser } from "../../server/lib.js";
+import { getAccess, passFrom } from "../../server/billing.js";
+import { publicAccess } from "../../server/access-view.js";
 
+// Who is here and what they can do: run AI, export AI-tailored resumes.
 export const onRequestGet = async ({ request, env }) => {
   const user = await getUser(request, env);
-  if (!user) return json({ user: null });
-  const { perUser } = limits(env, user);
-  let left = perUser;
-  if (env.AIRESUME_KV) left = Math.max(0, perUser - (await usage(env, user.sub)).mine);
+  const access = env.AIRESUME_KV
+    ? await getAccess(env, user, passFrom(request))
+    : { kind: user ? "free" : "none", canRun: false, canExport: false, runsLeft: 0 };
   return json({
-    user: { email: user.email, name: user.name, picture: user.picture },
-    left,
-    perDay: perUser,
+    user: user ? { email: user.email, name: user.name, picture: user.picture } : null,
+    access: publicAccess(access),
   });
 };

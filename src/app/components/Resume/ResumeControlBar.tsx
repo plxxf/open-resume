@@ -13,11 +13,15 @@ import { useAppSelector } from "lib/redux/hooks";
 import { selectResume } from "lib/redux/resumeSlice";
 import { selectSettings } from "lib/redux/settingsSlice";
 import { downloadWord } from "lib/export-word";
+import { useAuth } from "components/Auth/auth";
 
 /** Download button with a choice of PDF or Word. */
 const DownloadMenu = ({ pdfUrl, fileName }: { pdfUrl: string | null; fileName: string }) => {
   const resume = useAppSelector(selectResume);
   const settings = useAppSelector(selectSettings);
+  const { aiEdited, access } = useAuth();
+  // A resume changed by AI needs a plan or a one-resume pass to download.
+  const locked = aiEdited && !access.canExport;
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -49,7 +53,12 @@ const DownloadMenu = ({ pdfUrl, fileName }: { pdfUrl: string | null; fileName: s
   return (
     <div className="relative ml-1 lg:ml-8" ref={box}>
       {/* Always present so other parts of the page can start a PDF download. */}
-      <a id="resume-download" className="hidden" href={pdfUrl || undefined} download={fileName}>
+      <a
+        id="resume-download"
+        className="hidden"
+        href={locked ? undefined : pdfUrl || undefined}
+        download={fileName}
+      >
         Download PDF
       </a>
       <button
@@ -63,7 +72,22 @@ const DownloadMenu = ({ pdfUrl, fileName }: { pdfUrl: string | null; fileName: s
         <span className="whitespace-nowrap">Download Resume</span>
         <span aria-hidden="true" className="text-xs">▾</span>
       </button>
-      {open && (
+      {open && locked && (
+        <div
+          role="dialog"
+          className="absolute bottom-full right-0 z-20 mb-2 w-72 rounded-lg border border-gray-200 bg-white p-4 text-sm shadow-lg"
+        >
+          <p className="font-semibold text-gray-900">Unlock your tailored resume</p>
+          <p className="mt-1 text-gray-600">
+            Downloading a resume tailored with AI needs a plan or a one-resume pass
+            (from $9.9). Your edits stay here.
+          </p>
+          <a href="/pricing" className="btn-primary mt-3 inline-block">
+            See plans
+          </a>
+        </div>
+      )}
+      {open && !locked && (
         <div
           role="menu"
           className="absolute bottom-full right-0 z-20 mb-2 w-60 rounded-lg border border-gray-200 bg-white p-1.5 text-sm shadow-lg"

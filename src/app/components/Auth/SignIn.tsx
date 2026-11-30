@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
+  buyPlan,
   closeSignIn,
   logout,
   openSignIn,
@@ -21,7 +22,9 @@ export const GoogleButton = ({ width = 280 }: { width?: number }) => {
 
 /** Modal sign-in, opened from the top bar or when a signed-out user tries AI. */
 export const SignInDialog = () => {
-  const { dialog, error, freePerDay, user } = useAuth();
+  const { dialog, error, freeRuns, user, paymentsReady } = useAuth();
+  const [buying, setBuying] = useState(false);
+  const [buyError, setBuyError] = useState("");
   const panel = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -65,7 +68,11 @@ export const SignInDialog = () => {
         <ul className="mt-4 flex flex-col gap-2 text-sm text-gray-700">
           <li>✓ AI rewrites your resume for the job you paste</li>
           <li>✓ Adds the requirements you have done but left out</li>
-          {freePerDay > 0 && <li>✓ {freePerDay} free runs every day</li>}
+          {freeRuns > 0 && (
+            <li>
+              ✓ {freeRuns} free AI {freeRuns === 1 ? "run" : "runs"} to see the result
+            </li>
+          )}
         </ul>
         <div className="mt-5 flex justify-center">
           <GoogleButton width={300} />
@@ -78,15 +85,61 @@ export const SignInDialog = () => {
         <p className="mt-4 text-center text-xs text-gray-500">
           We only use your name and email to sign you in. Your resume stays in this browser.
         </p>
+        {paymentsReady && (
+          <div className="mt-5 border-t border-gray-100 pt-4 text-center">
+            <p className="text-sm text-gray-700">Rather not sign in?</p>
+            <button
+              type="button"
+              className="mt-1 text-sm font-semibold text-blue-700 underline disabled:opacity-60"
+              disabled={buying}
+              onClick={() => {
+                setBuying(true);
+                setBuyError("");
+                buyPlan("single").then((err) => {
+                  setBuying(false);
+                  if (err) setBuyError(err);
+                });
+              }}
+            >
+              {buying ? "Opening checkout…" : "Get one resume for $9.9, no sign-in"}
+            </button>
+            <p className="mt-1 text-xs text-gray-500">
+              Pay with your email. <a className="underline" href="/pricing">See all plans</a>
+            </p>
+            {buyError && <p className="mt-1 text-xs text-red-600">{buyError}</p>}
+          </div>
+        )}
       </div>
     </div>,
     document.body
   );
 };
 
+const PLAN_NAMES: Record<string, string> = {
+  sprint: "30-day sprint",
+  quarter: "Quarterly",
+  annual: "Annual",
+  lifetime: "Lifetime",
+};
+const dateText = (ms: number) =>
+  new Date(ms).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+/** One line about the visitor's plan, for the account menu. */
+export const planLabel = (a: ReturnType<typeof useAuth>["access"]) => {
+  if (a.kind === "admin") return "Owner account: unlimited";
+  if (a.kind === "plan" && a.plan === "lifetime") return "Lifetime plan";
+  if (a.kind === "plan" && a.until) return `${PLAN_NAMES[a.plan || ""] || "Plan"} until ${dateText(a.until)}`;
+  if (a.kind === "pass")
+    return `One-resume pass: ${a.runsLeft} AI ${a.runsLeft === 1 ? "run" : "runs"} left${
+      a.until ? `, downloads until ${dateText(a.until)}` : ""
+    }`;
+  if (a.kind === "free")
+    return `Free: ${a.runsLeft} AI ${a.runsLeft === 1 ? "run" : "runs"} left`;
+  return "";
+};
+
 /** Top-bar entry: a clear Sign in button, or the account menu once signed in. */
 export const NavAccount = () => {
-  const { loaded, aiReady, user, left, perDay } = useAuth();
+  const { loaded, aiReady, user, access } = useAuth();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
 
@@ -139,10 +192,11 @@ export const NavAccount = () => {
         <div className="nav-menu" role="menu">
           <p className="nav-menu-name">{user.name || "Signed in"}</p>
           <p className="nav-menu-email">{user.email}</p>
-          {left !== null && perDay !== null && perDay < 1000 && (
-            <p className="nav-menu-runs">
-              {left} of {perDay} AI runs left today
-            </p>
+          <p className="nav-menu-runs">{planLabel(access)}</p>
+          {(access.kind === "free" || access.kind === "pass") && (
+            <a href="/pricing" className="nav-menu-upgrade">
+              See plans
+            </a>
           )}
           <button
             type="button"

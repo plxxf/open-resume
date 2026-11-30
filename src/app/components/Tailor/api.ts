@@ -31,8 +31,44 @@ export interface TailorResult {
   skills: string[];
   missing: MissingKeyword[];
   remove: TailorCut[];
-  left: number;
+  access: Access;
 }
+/** What this visitor may do (see server/access-view.js). */
+export interface Access {
+  kind: "admin" | "plan" | "pass" | "free" | "none";
+  plan: "sprint" | "quarter" | "annual" | "lifetime" | null;
+  until: number | null;
+  canRun: boolean;
+  canExport: boolean;
+  runsLeft: number | null;
+  fairUseLeft: number | null;
+}
+export const NO_ACCESS: Access = {
+  kind: "none",
+  plan: null,
+  until: null,
+  canRun: false,
+  canExport: false,
+  runsLeft: 0,
+  fairUseLeft: null,
+};
+
+/** One-resume pass bought without signing in, kept in this browser. */
+export const PASS_KEY = "airesume-pass";
+export const readPass = () => {
+  try {
+    return localStorage.getItem(PASS_KEY) || "";
+  } catch {
+    return "";
+  }
+};
+export const savePass = (token: string) => {
+  try {
+    localStorage.setItem(PASS_KEY, token);
+  } catch {
+    // Ignore
+  }
+};
 export interface AddResult {
   edits: TailorEdit[];
   /** Keywords to append to the skills list. */
@@ -59,7 +95,11 @@ const call = async <T,>(path: string, init?: RequestInit): Promise<T> => {
     res = await fetch(path, {
       credentials: "same-origin",
       ...init,
-      headers: { "content-type": "application/json", ...(init?.headers || {}) },
+      headers: {
+        "content-type": "application/json",
+        ...(readPass() ? { "x-airesume-pass": readPass() } : {}),
+        ...(init?.headers || {}),
+      },
     });
   } catch {
     throw new ApiError("network", "Could not reach airesume. Check your connection.");
@@ -87,9 +127,53 @@ const call = async <T,>(path: string, init?: RequestInit): Promise<T> => {
 };
 
 export const getConfig = () =>
-  call<{ googleClientId: string; freePerDay: number; aiReady: boolean }>("/api/config");
-export const getMe = () =>
-  call<{ user: TailorUser | null; left?: number; perDay?: number }>("/api/me");
+  call<{ googleClientId: string; freeRuns: number; aiReady: boolean; paymentsReady: boolean }>(
+    "/api/config"
+  );
+export const getMe = () => call<{ user: TailorUser | null; access: Access }>("/api/me");
+
+export type PlanKey = "single" | "sprint" | "quarter" | "annual" | "lifetime";
+export interface PlanFacts {
+  ready: boolean;
+  prices: Record<PlanKey, number>;
+  freeRuns: number;
+  passRuns: number;
+  passDays: number;
+  fairUse: number;
+  lifetimeSeats: number;
+  lifetimeLeft: number;
+}
+export const getPlans = () => call<PlanFacts>("/api/billing/plans");
+export const startCheckout = (plan: PlanKey, back = "/resume-builder") =>
+  call<{ url: string }>("/api/billing/checkout", {
+    method: "POST",
+    body: JSON.stringify({ plan, back }),
+  });
+export const confirmCheckout = (sessionId: string) =>
+  call<{ plan: PlanKey; pass?: string; until?: number | null }>("/api/billing/confirm", {
+    method: "POST",
+    body: JSON.stringify({ session_id: sessionId }),
+  });
+
+/** Set once a resume has been changed by AI; exporting it then needs a plan. */
+export const AI_EDITED_KEY = "airesume-ai-edited";
+export const AI_EDITED_EVENT = "airesume:ai-edited";
+export const readAiEdited = () => {
+  try {
+    return localStorage.getItem(AI_EDITED_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
+export const setAiEdited = (on: boolean) => {
+  try {
+    if (on) localStorage.setItem(AI_EDITED_KEY, "1");
+    else localStorage.removeItem(AI_EDITED_KEY);
+  } catch {
+    // Ignore
+  }
+  window.dispatchEvent(new Event(AI_EDITED_EVENT));
+};
 export const signIn = (credential: string) =>
   call<{ user: TailorUser }>("/api/auth/google", {
     method: "POST",

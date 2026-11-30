@@ -3,7 +3,6 @@ import {
   error,
   sameOrigin,
   getUser,
-  limits,
   usage,
   addUsage,
   missingConfig,
@@ -18,6 +17,7 @@ import {
   beforeOf,
   callOpenAI,
 } from "../../server/resume.js";
+import { getAccess, passFrom } from "../../server/billing.js";
 
 // Adds job keywords the user has confirmed are true for them. The model may
 // only use the resume's own facts plus what the user typed for each keyword.
@@ -161,16 +161,17 @@ export const onRequestPost = async ({ request, env }) => {
   const missingCfg = missingConfig(env, ["OPENAI_API_KEY", "SESSION_SECRET", "AIRESUME_KV"]);
   if (missingCfg.length) return error("not_configured", "AI tailoring is not set up yet.", 503);
 
+  // Anyone who can use AI tailoring (account or one-resume pass) may add the
+  // keywords they confirmed; it does not use up tailoring runs, but has a daily cap.
   const user = await getUser(request, env);
-  if (!user) return error("login_required", "Sign in with Google to use AI tailoring.", 401);
-
-  // Adding confirmed keywords has its own allowance, so it never eats tailoring runs.
-  const { perUser, site } = limits(env, user);
-  const used = await usage(env, user.sub, "add");
-  if (used.mine >= perUser * 2)
-    return error("free_quota_used", "You have added keywords many times today. Try again tomorrow.", 429);
-  if (used.all >= site * 2)
-    return error("busy", "AI tailoring is busy today. Please try again tomorrow.", 429);
+  const passToken = passFrom(request);
+  const access = await getAccess(env, user, passToken);
+  if (access.kind === "none")
+    return error("login_required", "Sign in with Google to use AI tailoring.", 401);
+  const caller = user || { sub: `pass:${passToken.slice(0, 16)}` };
+  const used = await usage(env, caller.sub, "add");
+  if (access.kind !== "admin" && used.mine >= 20)
+    return error("add_limit", "You have added keywords many times today. Try again tomorrow.", 429);
 
   let body;
   try {
@@ -197,7 +198,7 @@ export const onRequestPost = async ({ request, env }) => {
   try {
     out = await callOpenAI(
       env,
-      user,
+      caller,
       SYSTEM,
       `JOB DESCRIPTION (for wording only):\n${jd}\n\nRESUME (JSON):\n${JSON.stringify(
         resume
@@ -272,7 +273,7 @@ export const onRequestPost = async ({ request, env }) => {
     try {
       const res = await callOpenAI(
         env,
-        user,
+        caller,
         POLISH_SYSTEM,
         JSON.stringify(withNote.map((c) => ({ keyword: c.keyword, note: c.detail }))),
         "polish_notes",
@@ -308,6 +309,6 @@ export const onRequestPost = async ({ request, env }) => {
     if (!lowerResume.includes(c.keyword.toLowerCase())) skills.push(c.keyword);
   }
 
-  await addUsage(env, user.sub, used, "add");
+  await addUsage(env, caller.sub, used, "add");
   return json({ edits, skills, notPlaced: left().map((c) => c.keyword).filter((k) => !skills.includes(k)) });
 };
