@@ -2,6 +2,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { NavAccount, SignInDialog } from "components/Auth/SignIn";
 
 const MAIN_SITE = "https://airesume.blog";
 
@@ -56,7 +57,12 @@ export const SiteNav = () => {
               {label}
             </a>
           ))}
+          {/* On phones the ATS check button is hidden to make room for Sign in. */}
+          <a className="nav-mobile-only" href={`${MAIN_SITE}/#checker`}>
+            ATS check
+          </a>
         </nav>
+        <NavAccount />
         <a className="nav-cta" href={`${MAIN_SITE}/#checker`}>
           ATS check
         </a>
@@ -79,6 +85,7 @@ export const SiteNav = () => {
           </svg>
         </button>
       </div>
+      <SignInDialog />
     </header>
   );
 };
