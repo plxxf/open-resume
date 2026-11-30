@@ -36,7 +36,7 @@ export interface TailorResult {
 /** What this visitor may do (see server/access-view.js). */
 export interface Access {
   kind: "admin" | "plan" | "pass" | "free" | "none";
-  plan: "sprint" | "quarter" | "annual" | "lifetime" | null;
+  plan: "sprint" | "lifetime" | null;
   until: number | null;
   canRun: boolean;
   canExport: boolean;
@@ -132,7 +132,7 @@ export const getConfig = () =>
   );
 export const getMe = () => call<{ user: TailorUser | null; access: Access }>("/api/me");
 
-export type PlanKey = "single" | "sprint" | "quarter" | "annual" | "lifetime";
+export type PlanKey = "single" | "sprint" | "lifetime";
 export interface PlanFacts {
   ready: boolean;
   prices: Record<PlanKey, number>;

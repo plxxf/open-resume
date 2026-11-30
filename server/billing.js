@@ -6,7 +6,7 @@
 //   Resumes changed by AI cannot be exported.
 // - One resume pass ($9.9, no sign-in): a token kept in the browser, with
 //   PASS_RUNS AI runs (default 3) and exports for PASS_DAYS days (default 7).
-// - 30-day sprint, quarterly, annual, lifetime (signed in): AI runs and exports, with a
+// - 30-day sprint, lifetime (signed in): AI runs and exports, with a
 //   fair-use cap of FAIR_USE_PER_DAY runs a day (default 30).
 // - ADMIN_EMAILS: unlimited, for testing.
 
@@ -17,8 +17,6 @@ const DAY = 864e5;
 export const PLANS = {
   single: { name: "One resume", amount: 990, account: false },
   sprint: { name: "30-day sprint", amount: 1990, account: true, days: 30 },
-  quarter: { name: "Quarterly", amount: 3990, account: true, days: 90 },
-  annual: { name: "Annual", amount: 9900, account: true, days: 365 },
   lifetime: { name: "Lifetime", amount: 19900, account: true, days: null },
 };
 

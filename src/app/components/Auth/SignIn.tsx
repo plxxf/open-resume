@@ -117,8 +117,6 @@ export const SignInDialog = () => {
 
 const PLAN_NAMES: Record<string, string> = {
   sprint: "30-day sprint",
-  quarter: "Quarterly",
-  annual: "Annual",
   lifetime: "Lifetime",
 };
 const dateText = (ms: number) =>

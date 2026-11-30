@@ -1,7 +1,7 @@
 // The part of an access decision the page may see.
 export const publicAccess = (a) => ({
   kind: a.kind, // admin | plan | pass | free | none
-  plan: a.plan || null, // sprint | quarter | annual | lifetime
+  plan: a.plan || null, // sprint | lifetime
   until: a.until || null, // ms timestamp; null for lifetime
   canRun: a.canRun,
   canExport: a.canExport,
