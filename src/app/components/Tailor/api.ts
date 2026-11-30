@@ -68,8 +68,14 @@ const call = async <T,>(path: string, init?: RequestInit): Promise<T> => {
   try {
     data = await res.json();
   } catch {
-    // Static hosting without functions (e.g. local dev) returns HTML.
-    throw new ApiError("not_configured", "AI tailoring is not available here.");
+    // A 404 means static hosting without functions (e.g. local dev); anything
+    // else is a server or gateway error page.
+    if (res.status === 404)
+      throw new ApiError("not_configured", "AI tailoring is not available here.");
+    throw new ApiError(
+      "upstream_error",
+      "The AI service had a problem. Nothing was used; please try again in a moment."
+    );
   }
   if (!res.ok) {
     throw new ApiError(

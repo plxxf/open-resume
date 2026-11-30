@@ -26,7 +26,7 @@ import {
 const SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["edits", "skills", "missing"],
+  required: ["edits", "skills", "remove", "missing"],
   properties: {
     edits: {
       type: "array",
@@ -225,7 +225,7 @@ export const onRequestPost = async ({ request, env }) => {
       SCHEMA
     );
   } catch {
-    return error("upstream_error", "The AI service is busy. Nothing was used; please try again.", 502);
+    return error("upstream_error", "The AI service is busy. Nothing was used; please try again.", 500);
   }
 
   // Guard rails: drop anything that points nowhere, adds numbers, or balloons.

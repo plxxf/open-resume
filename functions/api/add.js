@@ -208,7 +208,7 @@ export const onRequestPost = async ({ request, env }) => {
       SCHEMA
     );
   } catch {
-    return error("upstream_error", "The AI service is busy. Nothing was used; please try again.", 502);
+    return error("upstream_error", "The AI service is busy. Nothing was used; please try again.", 500);
   }
 
   // Guard rails: numbers may only come from the resume or the user's notes;
