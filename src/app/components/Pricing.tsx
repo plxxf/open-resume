@@ -236,8 +236,14 @@ export const Pricing = () => {
 
       <div className="mx-auto mt-12 grid max-w-4xl gap-6 text-sm text-gray-600 md:grid-cols-3">
         <div>
-          <h3 className="font-semibold text-gray-900">Does anything renew?</h3>
-          <p className="mt-1">No. Every plan is paid once. When a time plan ends, it simply stops.</p>
+          <h3 className="font-semibold text-gray-900">Renewals and refunds</h3>
+          <p className="mt-1">
+            Nothing renews: every plan is paid once. Purchases can&apos;t be refunded once you
+            have used AI tailoring; double charges and service problems are always refunded.{" "}
+            <a className="underline" href="https://airesume.blog/terms">
+              Terms
+            </a>
+          </p>
         </div>
         <div>
           <h3 className="font-semibold text-gray-900">Will AI make things up?</h3>
@@ -249,7 +255,11 @@ export const Pricing = () => {
         <div>
           <h3 className="font-semibold text-gray-900">How do I pay?</h3>
           <p className="mt-1">
-            Card payments are handled by Stripe; we never see your card details. Questions:{" "}
+            Card payments are handled by Stripe; we never see your card details.{" "}
+            <a className="underline" href="https://airesume.blog/privacy">
+              Privacy
+            </a>
+            . Questions:{" "}
             <a className="underline" href="mailto:contact@airesume.blog">
               contact@airesume.blog
             </a>
