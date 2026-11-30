@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   closeSignIn,
   logout,
@@ -31,10 +32,12 @@ export const SignInDialog = () => {
     return () => window.removeEventListener("keydown", onKey);
   }, [dialog.open]);
 
-  if (!dialog.open || user) return null;
-  return (
+  if (!dialog.open || user || typeof document === "undefined") return null;
+  // Render on <body>: the sticky top bar uses backdrop-filter, which would
+  // otherwise trap this fixed overlay inside the bar.
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+      className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-slate-900/40 p-4"
       onMouseDown={(e) => e.target === e.currentTarget && closeSignIn()}
     >
       <div
@@ -43,7 +46,7 @@ export const SignInDialog = () => {
         role="dialog"
         aria-modal="true"
         aria-labelledby="signin-title"
-        className="relative w-full max-w-sm rounded-2xl bg-white p-7 shadow-2xl outline-none"
+        className="relative my-auto w-full max-w-sm rounded-2xl bg-white p-7 shadow-2xl outline-none"
       >
         <button
           type="button"
@@ -76,7 +79,8 @@ export const SignInDialog = () => {
           We only use your name and email to sign you in. Your resume stays in this browser.
         </p>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 
