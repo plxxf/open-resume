@@ -234,6 +234,20 @@ export const TailorPanel = () => {
   };
 
   const ticked = missing.filter((m) => have[m.keyword]?.on);
+  const reviewing = Boolean(result && (result.edits.length > 0 || result.skills.length > 0));
+
+  const showPreview = () => {
+    const el = document.getElementById("resume-preview");
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "start" });
+    el.classList.add("ring-4", "ring-blue-300");
+    window.setTimeout(() => el.classList.remove("ring-4", "ring-blue-300"), 1500);
+  };
+  const downloadResume = () => {
+    const link = document.getElementById("resume-download") as HTMLAnchorElement | null;
+    if (link && link.href) link.click();
+    else setMessage({ text: "The PDF is still being prepared. Try again in a moment.", bad: true });
+  };
 
   const runAdd = () => {
     if (!ticked.length) return;
@@ -359,6 +373,30 @@ export const TailorPanel = () => {
         </ul>
       )}
 
+      {undo && !reviewing && (
+        <div className="flex flex-col gap-3 rounded-md border border-blue-200 bg-blue-50 p-4">
+          <div>
+            <p className="text-sm font-semibold text-gray-900">
+              {missing.length
+                ? "Next: add anything else you have done, or check and download"
+                : "Next: check your resume and download it"}
+            </p>
+            <p className="mt-1 text-xs text-gray-700">
+              Read the new lines in the preview. To change a word, edit it in the form
+              below; the preview updates as you type.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <button type="button" className="btn-primary" onClick={downloadResume}>
+              Download PDF
+            </button>
+            <button type="button" className="btn-secondary" onClick={showPreview}>
+              Check the preview
+            </button>
+          </div>
+        </div>
+      )}
+
       {result && (result.edits.length > 0 || result.skills.length > 0) && (
         <div className="flex flex-col gap-3">
           <p className="text-sm font-medium text-gray-800">
@@ -411,7 +449,7 @@ export const TailorPanel = () => {
         </div>
       )}
 
-      {missing.length > 0 && !(result && (result.edits.length > 0 || result.skills.length > 0)) && (
+      {missing.length > 0 && !reviewing && (
         <div className="flex flex-col gap-3 rounded-md bg-amber-50 p-4">
           <div>
             <p className="text-sm font-semibold text-amber-900">
@@ -474,9 +512,16 @@ export const TailorPanel = () => {
               >
                 {busy ? "Adding…" : ticked.length ? `Add ${ticked.length} to my resume` : "Add to my resume"}
               </button>
-              {!ticked.length && (
-                <span className="text-xs text-amber-800">Tick the ones you have done.</span>
-              )}
+              <button
+                type="button"
+                className="text-sm text-amber-900 underline"
+                onClick={() => {
+                  setMissing([]);
+                  setHave({});
+                }}
+              >
+                {missing.length === 1 ? "I haven't done this, skip" : "None of these apply, skip"}
+              </button>
           </div>
         </div>
       )}
