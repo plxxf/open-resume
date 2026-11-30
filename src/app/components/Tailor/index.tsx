@@ -2,6 +2,8 @@
 import { useEffect, useRef, useState } from "react";
 import { getAuthState, markSignedOut, openSignIn, setLeft, useAuth } from "components/Auth/auth";
 import { rememberOriginal, showOriginal, useCompare } from "components/Tailor/compare";
+import { selectSettings } from "lib/redux/settingsSlice";
+import { downloadWord } from "lib/export-word";
 import { useAppDispatch, useAppSelector } from "lib/redux/hooks";
 import { selectResume, setResume } from "lib/redux/resumeSlice";
 import type { Resume } from "lib/redux/types";
@@ -212,6 +214,12 @@ export const TailorPanel = () => {
     el.classList.add("ring-4", "ring-blue-300");
     window.setTimeout(() => el.classList.remove("ring-4", "ring-blue-300"), 1500);
   };
+  const settings = useAppSelector(selectSettings);
+  const downloadWordFile = () => {
+    downloadWord(resume, settings, `${resume.profile.name || "Resume"} - Resume`).catch((e: Error) =>
+      setMessage({ text: e.message || "The Word file could not be created.", bad: true })
+    );
+  };
   const downloadResume = () => {
     const link = document.getElementById("resume-download") as HTMLAnchorElement | null;
     if (link && link.href) link.click();
@@ -366,6 +374,9 @@ export const TailorPanel = () => {
           <div className="flex flex-wrap gap-3">
             <button type="button" className="btn-primary" onClick={downloadResume}>
               Download PDF
+            </button>
+            <button type="button" className="btn-secondary" onClick={downloadWordFile}>
+              Download Word
             </button>
             <button type="button" className="btn-secondary" onClick={showPreview}>
               Check the preview

@@ -1,6 +1,6 @@
 "use client";
 import type { JSX } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSetDefaultScale } from "components/Resume/hooks";
 import {
   MagnifyingGlassIcon,
@@ -9,6 +9,91 @@ import {
 import { usePDF } from "@react-pdf/renderer";
 import dynamic from "next/dynamic";
 import { showOriginal, useCompare } from "components/Tailor/compare";
+import { useAppSelector } from "lib/redux/hooks";
+import { selectResume } from "lib/redux/resumeSlice";
+import { selectSettings } from "lib/redux/settingsSlice";
+import { downloadWord } from "lib/export-word";
+
+/** Download button with a choice of PDF or Word. */
+const DownloadMenu = ({ pdfUrl, fileName }: { pdfUrl: string | null; fileName: string }) => {
+  const resume = useAppSelector(selectResume);
+  const settings = useAppSelector(selectSettings);
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const box = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    window.document.addEventListener("mousedown", onDown);
+    window.document.addEventListener("keydown", onKey);
+    return () => {
+      window.document.removeEventListener("mousedown", onDown);
+      window.document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  const word = () => {
+    setBusy(true);
+    setError("");
+    downloadWord(resume, settings, fileName)
+      .then(() => setOpen(false))
+      .catch((e: Error) => setError(e.message || "The Word file could not be created."))
+      .finally(() => setBusy(false));
+  };
+
+  return (
+    <div className="relative ml-1 lg:ml-8" ref={box}>
+      {/* Always present so other parts of the page can start a PDF download. */}
+      <a id="resume-download" className="hidden" href={pdfUrl || undefined} download={fileName}>
+        Download PDF
+      </a>
+      <button
+        type="button"
+        className="flex items-center gap-1 rounded-md border border-gray-300 px-3 py-0.5 hover:bg-gray-100"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <ArrowDownTrayIcon className="h-4 w-4" />
+        <span className="whitespace-nowrap">Download Resume</span>
+        <span aria-hidden="true" className="text-xs">▾</span>
+      </button>
+      {open && (
+        <div
+          role="menu"
+          className="absolute bottom-full right-0 z-20 mb-2 w-60 rounded-lg border border-gray-200 bg-white p-1.5 text-sm shadow-lg"
+        >
+          <a
+            role="menuitem"
+            href={pdfUrl || undefined}
+            download={fileName}
+            onClick={() => setOpen(false)}
+            className="flex flex-col rounded-md px-3 py-2 hover:bg-gray-100"
+          >
+            <span className="font-medium text-gray-900">PDF</span>
+            <span className="text-xs text-gray-500">Recommended for applications: exact layout</span>
+          </a>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={word}
+            disabled={busy}
+            className="flex w-full flex-col rounded-md px-3 py-2 text-left hover:bg-gray-100 disabled:opacity-60"
+          >
+            <span className="font-medium text-gray-900">{busy ? "Preparing Word…" : "Word (.docx)"}</span>
+            <span className="text-xs text-gray-500">Editable; layout may shift a little</span>
+          </button>
+          {error && <p className="px-3 pb-1 pt-1 text-xs text-red-600">{error}</p>}
+        </div>
+      )}
+    </div>
+  );
+};
 
 /** Compact Before / After switch, shown once AI has changed the resume. */
 const CompareSwitch = () => {
@@ -118,15 +203,7 @@ const ResumeControlBar = ({
           {pageCount} {pageCount === 1 ? "page" : "pages"}
         </span>
       )}
-      <a
-        id="resume-download"
-        className="ml-1 flex items-center gap-1 rounded-md border border-gray-300 px-3 py-0.5 hover:bg-gray-100 lg:ml-8"
-        href={instance.url!}
-        download={fileName}
-      >
-        <ArrowDownTrayIcon className="h-4 w-4" />
-        <span className="whitespace-nowrap">Download Resume</span>
-      </a>
+      <DownloadMenu pdfUrl={instance.url} fileName={fileName} />
       </div>
     </div>
   );
