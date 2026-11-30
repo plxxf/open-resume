@@ -105,19 +105,26 @@ Before listing one, check the whole resume: if it already shows the same kind of
 - If the resume is over its page target, trim more bullets; if it is short, cut only what is clearly irrelevant. Return [] if nothing should go.
 - "why": one short sentence in terms of this job (e.g. "Software work is unrelated to this EHS role").`
 
-// Skill items without their "Label:" prefix, for checking a regrouped skills
-// section still holds exactly the same items.
-const skillItems = (lines) =>
-  lines
-    .flatMap((line) => {
-      const i = line.indexOf(":");
-      const rest = i > 0 && i < 40 ? line.slice(i + 1) : line;
-      return rest.split(/[,;]/);
-    })
-    .map((x) => x.trim().toLowerCase().replace(/\s+/g, " "))
-    .filter(Boolean)
-    .sort()
-    .join("|");
+// Skills check: a regrouped skills section may split, merge or reword items,
+// but may not add anything (every word must already be in the skills) and
+// may not drop a skill (every original item keeps at least one of its words).
+const skillParts = (lines) =>
+  lines.flatMap((line) => {
+    const i = line.indexOf(":");
+    const rest = i > 0 && i < 40 ? line.slice(i + 1) : line;
+    return rest.split(/[,;]/).map((x) => x.trim()).filter(Boolean);
+  });
+const SKILL_FILLER = new Set(["and", "&", "the", "of", "for", "in", "with", "to", "a"]);
+const skillWords = (text) =>
+  (text.toLowerCase().match(/[a-z0-9+#.]+/g) || [])
+    .map((w) => w.replace(/\.+$/, ""))
+    .filter((w) => w && !SKILL_FILLER.has(w));
+const sameSkillSet = (next, prev) => {
+  const old = new Set(skillWords(skillParts(prev).join(" ")));
+  const now = new Set(skillWords(skillParts(next).join(" ")));
+  if ([...now].some((w) => !old.has(w))) return false; // something added
+  return skillParts(prev).every((item) => skillWords(item).some((w) => now.has(w))); // nothing dropped
+};
 
 const SECTION_SCHEMA = {
   type: "object",
@@ -376,7 +383,7 @@ export const onRequestPost = async ({ request, env }) => {
   let skills = Array.isArray(out.skills)
     ? out.skills.map((x) => str(x, MAX_LINE)).filter(Boolean).slice(0, 12)
     : [];
-  const sameSkills = skillItems(skills) === skillItems(resume.skills);
+  const sameSkills = sameSkillSet(skills, resume.skills);
   if (!sameSkills || skills.join("\n") === resume.skills.join("\n")) skills = [];
 
   const targets = ["summary", "work", "projects", "education", "skills"];
