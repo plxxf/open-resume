@@ -95,6 +95,16 @@ export const NavAccount = () => {
     return () => document.removeEventListener("mousedown", onDown);
   }, [open]);
 
+  // Links from airesume.blog add ?signin=1 to open the sign-in dialog here.
+  useEffect(() => {
+    if (!loaded) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("signin") !== "1") return;
+    url.searchParams.delete("signin");
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+    if (aiReady && !user) openSignIn();
+  }, [loaded, aiReady, user]);
+
   if (!loaded || !aiReady) return null;
 
   if (!user)
