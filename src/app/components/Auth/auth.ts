@@ -206,7 +206,7 @@ const loadGoogleScript = () =>
     }
     const s = document.createElement("script");
     s.id = "gsi-client";
-    s.src = "https://accounts.google.com/gsi/client";
+    s.src = "https://accounts.google.com/gsi/client?hl=en";
     s.async = true;
     s.onload = () => resolve();
     s.onerror = () => reject(new Error("Google sign-in could not load. Check your connection."));
@@ -233,6 +233,7 @@ export const renderGoogleButton = (el: HTMLElement, width = 280) =>
         text: "continue_with",
         shape: "pill",
         width,
+        locale: "en",
       });
     })
     .catch((e: Error) => set({ error: e.message }));

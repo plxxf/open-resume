@@ -28,6 +28,7 @@ export const onRequestPost = async ({ request, env }) => {
   const back = typeof body.back === "string" && body.back.startsWith("/") ? body.back : "/resume-builder";
   const params = {
     mode: "payment",
+    locale: "en",
     "line_items[0][quantity]": 1,
     "line_items[0][price_data][currency]": "usd",
     "line_items[0][price_data][unit_amount]": plan.amount,

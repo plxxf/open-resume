@@ -120,7 +120,7 @@ const PLAN_NAMES: Record<string, string> = {
   lifetime: "Lifetime",
 };
 const dateText = (ms: number) =>
-  new Date(ms).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+  new Date(ms).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
 /** One line about the visitor's plan, for the account menu. */
 export const planLabel = (a: ReturnType<typeof useAuth>["access"]) => {
   if (a.kind === "admin") return "Owner account: unlimited";
