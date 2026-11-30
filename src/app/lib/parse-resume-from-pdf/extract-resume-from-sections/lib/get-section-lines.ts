@@ -17,3 +17,16 @@ export const getSectionLinesByKeywords = (
   }
   return [];
 };
+
+/** Names of every section whose title contains any of the keywords, in order. */
+export const getSectionNamesByKeywords = (
+  sections: ResumeSectionToLines,
+  keywords: string[],
+  exclude: string[] = []
+) =>
+  Object.keys(sections).filter((name) => {
+    const lower = name.toLowerCase();
+    return (
+      keywords.some((k) => lower.includes(k)) && !exclude.some((k) => lower.includes(k))
+    );
+  });

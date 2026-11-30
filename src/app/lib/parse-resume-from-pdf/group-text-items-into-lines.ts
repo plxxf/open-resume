@@ -1,5 +1,6 @@
 import { BULLET_POINTS } from "lib/parse-resume-from-pdf/extract-resume-from-sections/lib/bullet-points";
 import type { TextItems, Line, Lines } from "lib/parse-resume-from-pdf/types";
+import { stripEdgeSeparators } from "lib/parse-resume-from-pdf/normalize-text";
 
 /**
  * Step 2: Group text items into lines. This returns an array where each position
@@ -16,7 +17,9 @@ export const groupTextItemsIntoLines = (textItems: TextItems): Lines => {
       if (item.text.trim() !== "") {
         line.push({ ...item });
       }
-      lines.push(line);
+      // Word puts an empty end-of-line item before each bullet; skip the
+      // empty line it would create.
+      if (line.length > 0) lines.push(line);
       line = [];
     }
     // Otherwise, add item to current line
@@ -41,7 +44,10 @@ export const groupTextItemsIntoLines = (textItems: TextItems): Lines => {
       const leftItem = line[i - 1];
       const leftItemXEnd = leftItem.x + leftItem.width;
       const distance = currentItem.x - leftItemXEnd;
-      if (distance <= typicalCharWidth) {
+      // "|" separates fields (title | company | place | date): never merge across it.
+      const isSeparated =
+        /\|\s*$/.test(leftItem.text) || /^\s*\|/.test(currentItem.text);
+      if (distance <= typicalCharWidth && !isSeparated) {
         // A visible gap means a word space the PDF did not store as text
         // (common in Word exports, especially justified lines).
         const hasGap = distance > typicalCharWidth * 0.2;
@@ -62,7 +68,14 @@ export const groupTextItemsIntoLines = (textItems: TextItems): Lines => {
     }
   }
 
-  return lines;
+  // Now that fields are grouped, drop the "|" separators and anything left empty.
+  return lines
+    .map((line) =>
+      line
+        .map((item) => ({ ...item, text: stripEdgeSeparators(item.text) }))
+        .filter((item) => item.text.trim() !== "")
+    )
+    .filter((line) => line.length > 0);
 };
 
 // Sometimes a space is lost while merging adjacent text items. This accounts for some of those cases

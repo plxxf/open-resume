@@ -3,7 +3,12 @@ import type {
   FeatureSet,
   ResumeSectionToLines,
 } from "lib/parse-resume-from-pdf/types";
-import { getSectionLinesByKeywords } from "lib/parse-resume-from-pdf/extract-resume-from-sections/lib/get-section-lines";
+import { getSectionNamesByKeywords } from "lib/parse-resume-from-pdf/extract-resume-from-sections/lib/get-section-lines";
+
+// Sections read as projects: "Projects", "Project & Leadership", "Research",
+// "Publications", "Patents"... but not "Research Experience" (work) etc.
+export const PROJECT_SECTION_KEYWORDS = ["project", "research", "publication", "patent", "innovation"];
+export const PROJECT_SECTION_EXCLUDE = ["experience", "education", "skill"];
 import {
   DATE_FEATURE_SETS,
   getHasText,
@@ -19,8 +24,14 @@ import {
 export const extractProject = (sections: ResumeSectionToLines) => {
   const projects: ResumeProject[] = [];
   const projectsScores = [];
-  const lines = getSectionLinesByKeywords(sections, ["project"]);
-  const subsections = divideSectionIntoSubsections(lines);
+  const names = getSectionNamesByKeywords(
+    sections,
+    PROJECT_SECTION_KEYWORDS,
+    PROJECT_SECTION_EXCLUDE
+  );
+  const subsections = names.flatMap((name) =>
+    divideSectionIntoSubsections(sections[name])
+  );
 
   for (const subsectionLines of subsections) {
     const descriptionsLineIdx = getDescriptionsLineIdx(subsectionLines) ?? 1;

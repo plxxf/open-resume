@@ -5,6 +5,7 @@ import { extractEducation } from "lib/parse-resume-from-pdf/extract-resume-from-
 import { extractWorkExperience } from "lib/parse-resume-from-pdf/extract-resume-from-sections/extract-work-experience";
 import { extractProject } from "lib/parse-resume-from-pdf/extract-resume-from-sections/extract-project";
 import { extractSkills } from "lib/parse-resume-from-pdf/extract-resume-from-sections/extract-skills";
+import { extractCustom } from "lib/parse-resume-from-pdf/extract-resume-from-sections/extract-custom";
 
 /**
  * Step 4. Extract resume from sections.
@@ -22,12 +23,13 @@ import { extractSkills } from "lib/parse-resume-from-pdf/extract-resume-from-sec
  */
 export const extractResumeFromSections = (
   sections: ResumeSectionToLines
-): Resume => {
+): Resume & { customTitle: string } => {
   const { profile } = extractProfile(sections);
   const { educations } = extractEducation(sections);
   const { workExperiences } = extractWorkExperience(sections);
   const { projects } = extractProject(sections);
   const { skills } = extractSkills(sections);
+  const { descriptions, title } = extractCustom(sections);
 
   return {
     profile,
@@ -35,8 +37,7 @@ export const extractResumeFromSections = (
     workExperiences,
     projects,
     skills,
-    custom: {
-      descriptions: [],
-    },
+    custom: { descriptions },
+    customTitle: title,
   };
 };

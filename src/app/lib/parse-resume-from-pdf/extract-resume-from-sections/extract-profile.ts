@@ -10,6 +10,7 @@ import {
   hasComma,
   hasLetter,
   hasLetterAndIsAllUpperCase,
+  isPlace,
 } from "lib/parse-resume-from-pdf/extract-resume-from-sections/lib/common-features";
 import { getTextWithHighestFeatureScore } from "lib/parse-resume-from-pdf/extract-resume-from-sections/lib/feature-scoring-system";
 
@@ -24,8 +25,10 @@ const hasAt = (item: TextItem) => item.text.includes("@");
 
 // Phone
 // Simple phone regex that matches (xxx)-xxx-xxxx where () and - are optional, - can also be space
+// Also matches international numbers such as "(+65) 8946 4808" or "+86 138 0000 0000".
 export const matchPhone = (item: TextItem) =>
-  item.text.match(/\(?\d{3}\)?[\s-]?\d{3}[\s-]?\d{4}/);
+  item.text.match(/\(?\d{3}\)?[\s-]?\d{3}[\s-]?\d{4}/) ||
+  item.text.match(/(?:\(\+?\d{1,4}\)|\+\d{1,4})[\s.-]?\d[\d\s.-]{5,}\d/);
 const hasParenthesis = (item: TextItem) => /\([0-9]+\)/.test(item.text);
 
 // Location
@@ -95,6 +98,7 @@ const PHONE_FEATURE_SETS: FeatureSet[] = [
 // Location -> match location regex <City>, <ST>
 const LOCATION_FEATURE_SETS: FeatureSet[] = [
   [matchCityAndState, 4, true],
+  [isPlace, 4],
   [isBold, -1], // Name
   [hasAt, -4], // Email
   [hasParenthesis, -3], // Phone
@@ -124,7 +128,15 @@ const SUMMARY_FEATURE_SETS: FeatureSet[] = [
 
 export const extractProfile = (sections: ResumeSectionToLines) => {
   const lines = sections.profile || [];
-  const textItems = lines.flat();
+  // Contact details often sit on one line as one text run, e.g.
+  // "Singapore | (+65) 8946 4808 | me@mail.com". Score each part on its own.
+  const textItems = lines.flat().flatMap((item) =>
+    item.text
+      .split(/\s+[|•·]\s+/)
+      .map((text) => text.trim())
+      .filter(Boolean)
+      .map((text) => ({ ...item, text }))
+  );
 
   const [name, nameScores] = getTextWithHighestFeatureScore(
     textItems,

@@ -12,6 +12,12 @@ import type { Lines, Line, Subsections } from "lib/parse-resume-from-pdf/types";
  * process each subsection to retrieve each's resume attributes and append the results.
  */
 export const divideSectionIntoSubsections = (lines: Lines): Subsections => {
+  // When the section uses bullet points, its structure is the most reliable
+  // signal: an entry is a block of header lines followed by bullets. This does
+  // not depend on spacing, which varies a lot between resumes.
+  const byBullets = createSubsectionsByBulletStructure(lines);
+  if (byBullets) return byBullets;
+
   // The main heuristic to determine a subsection is to check if its vertical line gap
   // is larger than the typical line gap * 1.4
   const isLineNewSubsectionByLineGap =
@@ -89,5 +95,69 @@ const createSubsections = (
   if (subsection.length > 0) {
     subsections.push(subsection);
   }
+  return subsections;
+};
+
+const lineText = (line: Line) => line.map((item) => item.text).join(" ").trim();
+const isBulletLine = (line: Line) =>
+  BULLET_POINTS.some((bullet) => lineText(line).startsWith(bullet));
+const hasDate = (line: Line) =>
+  /\b(19|20)\d{2}\b|\bpresent\b|\bcurrent\b/i.test(lineText(line));
+
+/**
+ * Splits a bulleted section into entries. A line is a bullet's wrapped
+ * continuation if it is indented past the section's left edge, or if it follows
+ * a bullet closely and looks like running text (not bold, no date). Any other
+ * line after a bullet starts a new entry.
+ */
+const createSubsectionsByBulletStructure = (lines: Lines): Subsections | null => {
+  if (lines.length < 2) return null;
+  const bullets = lines.map(isBulletLine);
+  if (bullets.filter(Boolean).length < 2) return null;
+
+  const leftEdge = Math.min(
+    ...lines.filter((_, i) => !bullets[i]).map((line) => line[0].x),
+    ...lines.filter((_, i) => bullets[i]).map((line) => line[0].x)
+  );
+  // Typical gap between consecutive lines, from lines inside the same bullet.
+  const gaps: number[] = [];
+  for (let i = 1; i < lines.length; i++) {
+    const gap = lines[i - 1][0].y - lines[i][0].y;
+    if (gap > 0) gaps.push(gap);
+  }
+  gaps.sort((a, b) => a - b);
+  const typicalGap = gaps.length ? gaps[Math.floor(gaps.length / 2)] : 0;
+
+  const isContinuation = (line: Line, prev: Line) => {
+    if (line[0].x > leftEdge + 3) return true;
+    const gap = prev[0].y - line[0].y;
+    // A negative gap is a page break; treat it like a normal gap.
+    const close = gap < 0 || typicalGap === 0 || gap <= typicalGap * 1.3;
+    return close && !isBold(line[0]) && !hasDate(line);
+  };
+
+  const subsections: Subsections = [];
+  let current: Lines = [];
+  let inBullets = false;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (bullets[i]) {
+      inBullets = true;
+      current.push(line);
+      continue;
+    }
+    if (inBullets && isContinuation(line, lines[i - 1])) {
+      current.push(line);
+      continue;
+    }
+    // A header line. After bullets, it starts the next entry.
+    if (inBullets && current.length) {
+      subsections.push(current);
+      current = [];
+    }
+    inBullets = false;
+    current.push(line);
+  }
+  if (current.length) subsections.push(current);
   return subsections;
 };

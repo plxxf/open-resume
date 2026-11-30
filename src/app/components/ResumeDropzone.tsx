@@ -85,8 +85,14 @@ export const ResumeDropzone = ({
     setIsImporting(true);
     setError("");
     try {
-      const resume = await parseResumeFromPdf(file.fileUrl);
+      const { customTitle, ...resume } = await parseResumeFromPdf(file.fileUrl);
       const settings = deepClone(initialSettings);
+      // Sections such as Awards land in the custom section: show it, under the
+      // resume's own heading.
+      if (resume.custom.descriptions.length > 0) {
+        settings.formToShow.custom = true;
+        if (customTitle) settings.formToHeading.custom = customTitle;
+      }
 
       // Set formToShow settings based on uploaded resume if users have used the app before
       if (getHasUsedAppBefore()) {

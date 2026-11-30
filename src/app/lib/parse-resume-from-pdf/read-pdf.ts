@@ -7,6 +7,7 @@ pdfjs.GlobalWorkerOptions.workerSrc = pdfjsWorker;
 
 import type { TextItem as PdfjsTextItem } from "pdfjs-dist/types/src/display/api";
 import type { TextItem, TextItems } from "lib/parse-resume-from-pdf/types";
+import { normalizeText } from "lib/parse-resume-from-pdf/normalize-text";
 
 /**
  * Step 1: Read pdf and output textItems by concatenating results from each page.
@@ -58,7 +59,7 @@ export const readPdf = async (fileUrl: string): Promise<TextItems> => {
 
       // pdfjs reads a "-" as "-­‐" in the resume example. This is to revert it.
       // Note "-­‐" is "-&#x00AD;‐" with a soft hyphen in between. It is not the same as "--"
-      const newText = text.replace(/-­‐/g, "-");
+      const newText = normalizeText(text.replace(/-­‐/g, "-"));
 
       const newItem = {
         ...otherProps,
@@ -75,6 +76,11 @@ export const readPdf = async (fileUrl: string): Promise<TextItems> => {
     // by y position to put them back in order. But it is not used since it might be more
     // helpful to let users know that the pdf is not in order.
     // pageTextItems.sort((a, b) => Math.round(b.y) - Math.round(a.y));
+
+    // A page break always ends a line. Without this, the last line of a page
+    // and the first line of the next (often a section title) merge into one.
+    const lastWithText = [...pageTextItems].reverse().find((t) => t.text.trim());
+    if (lastWithText) lastWithText.hasEOL = true;
 
     // Add text items of each page to total
     textItems.push(...pageTextItems);

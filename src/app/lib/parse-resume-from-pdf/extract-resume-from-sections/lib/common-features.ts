@@ -33,3 +33,14 @@ export const DATE_FEATURE_SETS: FeatureSet[] = [
   [hasPresent, 1],
   [hasComma, -1],
 ];
+
+// prettier-ignore
+const PLACES = ["singapore", "hong kong", "malaysia", "kuala lumpur", "china", "beijing", "shanghai", "shenzhen", "guangzhou", "wuhan", "taiwan", "taipei", "japan", "tokyo", "korea", "seoul", "india", "indonesia", "jakarta", "thailand", "bangkok", "vietnam", "philippines", "manila", "australia", "sydney", "melbourne", "new zealand", "usa", "us", "united states", "uk", "united kingdom", "london", "canada", "toronto", "vancouver", "germany", "france", "paris", "netherlands", "ireland", "dubai", "uae", "remote", "hybrid"];
+const PLACE_RE = new RegExp(`^(${PLACES.join("|")})(,\\s*(${PLACES.join("|")}|[a-z]{2}))?$`, "i");
+/** A place name on its own, e.g. "Singapore", "China", "Remote", "Wuhan, China". */
+export const isPlace = (item: TextItem) => PLACE_RE.test(item.text.trim());
+
+// prettier-ignore
+const ORG_WORDS = /\b(co\.?|ltd\.?|limited|inc\.?|llc|llp|plc|pte\.?|corp\.?|corporation|company|group|gmbh|bhd|university|college|institute|school|academy|hospital|bank|agency|authority|ministry|department|council|foundation|association|society|lab|labs|laboratory|technologies|technology|solutions|consulting|partners|holdings|industries|international|services|systems)\b/i;
+/** Looks like an organization name, e.g. "... Engineering Group Co., Ltd". */
+export const hasOrgWord = (item: TextItem) => ORG_WORDS.test(item.text);

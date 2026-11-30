@@ -34,7 +34,15 @@ export const getBulletPointsFromLines = (lines: Lines): string[] => {
   // Simply return all lines with text item joined together if there is no bullet point
   const firstBulletPointLineIndex = getFirstBulletPointLineIdx(lines);
   if (firstBulletPointLineIndex === undefined) {
-    return lines.map((line) => line.map((item) => item.text).join(" "));
+    // Without bullets, a line that starts in lower case continues the line above.
+    const out: string[] = [];
+    for (const line of lines) {
+      const text = line.map((item) => item.text).join(" ").trim();
+      if (!text) continue;
+      if (out.length && /^[a-z(]/.test(text)) out[out.length - 1] += " " + text;
+      else out.push(text);
+    }
+    return out;
   }
 
   // Otherwise, process and remove bullet points
