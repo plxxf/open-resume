@@ -21,7 +21,7 @@ export const onRequestPost = async ({ request, env }) => {
   } catch {
     return error("not_found", "We could not find that payment.", 404);
   }
-  if (session.payment_status !== "paid")
+  if (!["paid", "no_payment_required"].includes(session.payment_status))
     return error("not_paid", "This payment is not complete yet.", 402);
   const result = await grantSession(env, session);
   if (!result) return error("bad_request", "This payment is not for airesume.", 400);

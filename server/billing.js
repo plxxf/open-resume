@@ -213,7 +213,8 @@ const randomToken = () => {
  * Returns { plan, pass? }.
  */
 export const grantSession = async (env, session) => {
-  if (!session || session.payment_status !== "paid") return null;
+  // "no_payment_required": a 100% promotion code brought the total to $0.
+  if (!session || !["paid", "no_payment_required"].includes(session.payment_status)) return null;
   const done = await kvJson(env, `paid:${session.id}`);
   if (done) return done;
 
