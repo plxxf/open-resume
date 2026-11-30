@@ -84,10 +84,11 @@ Return suggested edits only. Hard rules:
 - Keep each bullet one line where possible (under about 30 words). Write in the resume's language. No first-person pronouns.
 - Only suggest an edit when it is a real improvement for this job. Leave good lines alone.
 Targets and indexes:
-- "summary": rewrite the summary (entry 0, bullet 0). If the resume has no summary, write one only from facts in the resume.
+- In this call, "edits" is ONLY for the summary; the other sections are rewritten separately. Return at most one edit, with target "summary".
+- "summary": rewrite the summary (entry 0, bullet 0) so it pitches the candidate for this job, using the job's terms for things the resume shows. If the resume has no summary, write one only from facts in the resume.
 - "work", "projects", "education": entry = index of the entry, bullet = index of the bullet in that entry.
 - "custom": entry 0, bullet = index of the line.
-"skills": the same skill lines in a better order for this job, with the items inside each line reordered so job-relevant ones come first. Do not add, drop or rename items. Return [] if the order is already good.
+"skills": the skills section rewritten for this job: group the items under clear category labels that match the job (e.g. "EHS Standards: ISO 45001, ISO 14001"), put the groups and items this job cares about first, and you may rename or merge category labels. Every existing item must stay, spelled the same; never add an item. One group per line, "Label: item, item". Return [] only if it already fits the job well.
 "missing": up to 8 important skills, duties or experiences from the job description that the resume does NOT show in any wording, most important first. Never put these into edits.
 Before listing one, check the whole resume: if it already shows the same kind of work in other words (e.g. the job says "conduct trainings" and the resume says "developed safety onboarding videos"; the job says "audits and inspections" and the resume says "site inspections"), do NOT list it; cover it with an edit instead. Only list what is truly absent. For each:
 - "keyword": a short NOUN phrase of 1–3 words taken from the job, with no leading verb (e.g. "incident management", "contractor management", "emergency response", "ISO 45001"; not "handle site incident management").
@@ -104,13 +105,122 @@ Before listing one, check the whole resume: if it already shows the same kind of
 - If the resume is over its page target, trim more bullets; if it is short, cut only what is clearly irrelevant. Return [] if nothing should go.
 - "why": one short sentence in terms of this job (e.g. "Software work is unrelated to this EHS role").`
 
-const items = (line) =>
-  line
-    .split(/[,;:]/)
-    .map((x) => x.trim().toLowerCase())
+// Skill items without their "Label:" prefix, for checking a regrouped skills
+// section still holds exactly the same items.
+const skillItems = (lines) =>
+  lines
+    .flatMap((line) => {
+      const i = line.indexOf(":");
+      const rest = i > 0 && i < 40 ? line.slice(i + 1) : line;
+      return rest.split(/[,;]/);
+    })
+    .map((x) => x.trim().toLowerCase().replace(/\s+/g, " "))
     .filter(Boolean)
     .sort()
     .join("|");
+
+const SECTION_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["edits"],
+  properties: {
+    edits: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["entry", "bullet", "after", "why"],
+        properties: {
+          entry: { type: "integer" },
+          bullet: { type: "integer" },
+          after: { type: "string" },
+          why: { type: "string" },
+        },
+      },
+    },
+  },
+};
+
+const SECTION_SYSTEM = `You tailor one part of a resume to a job description, for students and new graduates.
+Go through EVERY entry listed under "ENTRIES TO REWRITE" and EVERY bullet in them, one by one. For each bullet, rewrite it so it speaks to this job wherever the facts allow:
+- lead with the part of the work that matters most for this job, and use the job's own terms for things the candidate clearly did;
+- start with a strong past-tense verb (present tense for current roles), cut filler, keep it to about one line (under 30 words);
+- bring out transferable skills (e.g. for a safety role: risk, compliance, inspections, documentation, training, coordination) when the bullet supports them.
+Leave a bullet unchanged only if it is already strong and on-target for this job. Most bullets should get an edit.
+Hard rules:
+- Use ONLY facts already in that bullet or entry. Never add a tool, skill, employer, title, date, number, metric, result or achievement the resume does not state.
+- Keep every number exactly as written; do not add new ones.
+- Write in the resume's language. No first-person pronouns.
+"entry" and "bullet" are the indexes shown in ENTRIES TO REWRITE. "why": one short sentence on how the change fits the job.`;
+
+/** Section parts to rewrite in parallel: [target, entry indexes]. Long sections are split. */
+const sectionJobs = (resume) => {
+  const jobs = [];
+  for (const target of ["work", "projects", "education"]) {
+    const idx = resume[target]
+      .map((e, i) => (e.bullets.some((b) => b.trim()) ? i : -1))
+      .filter((i) => i >= 0);
+    for (let k = 0; k < idx.length; k += 3) jobs.push([target, idx.slice(k, k + 3)]);
+  }
+  if (resume.custom.some((l) => l.trim())) jobs.push(["custom", [0]]);
+  return jobs.slice(0, 8);
+};
+
+const describeEntries = (resume, target, entries) => {
+  if (target === "custom")
+    return resume.custom.map((l, i) => (l.trim() ? `[entry 0, bullet ${i}] ${l}` : "")).filter(Boolean).join("\n");
+  return entries
+    .map((ei) => {
+      const e = resume[target][ei];
+      const head =
+        target === "work"
+          ? [e.title, e.company, e.date]
+          : target === "projects"
+          ? [e.name, e.date]
+          : [e.school, e.degree];
+      const bullets = e.bullets
+        .map((b, bi) => (b.trim() ? `  [entry ${ei}, bullet ${bi}] ${b}` : ""))
+        .filter(Boolean)
+        .join("\n");
+      return `Entry ${ei}: ${head.filter(Boolean).join(" | ")}\n${bullets}`;
+    })
+    .join("\n\n");
+};
+
+const SECTION_NAMES = {
+  work: "WORK EXPERIENCE",
+  projects: "PROJECTS",
+  education: "EDUCATION",
+  custom: "EXTRA SECTION (awards, activities...)",
+};
+
+/** Rewrites one part of the resume; returns edits in the main edit shape. */
+const rewriteSection = async (env, user, jd, resume, target, entries) => {
+  const out = await callOpenAI(
+    env,
+    user,
+    SECTION_SYSTEM,
+    `JOB DESCRIPTION:\n${jd}\n\nWHOLE RESUME, for context (JSON):\n${JSON.stringify(
+      resume
+    )}\n\nSECTION: ${SECTION_NAMES[target]}\nENTRIES TO REWRITE:\n${describeEntries(
+      resume,
+      target,
+      entries
+    )}`,
+    "rewrite_section",
+    SECTION_SCHEMA
+  );
+  const allowed = new Set(target === "custom" ? [0] : entries);
+  return (out.edits || [])
+    .filter((e) => allowed.has(target === "custom" ? 0 : e.entry))
+    .map((e) => ({
+      target,
+      entry: target === "custom" ? 0 : e.entry,
+      bullet: e.bullet,
+      after: e.after,
+      why: e.why,
+    }));
+};
 
 const entryLabel = (r, target, entry) => {
   const e = r[target] && r[target][entry];
@@ -218,21 +328,24 @@ export const onRequestPost = async ({ request, env }) => {
   if (jd.length < 80) return error("bad_request", "Paste the full job description first.", 400);
   if (!hasContent(resume)) return error("bad_request", "Add your resume content first.", 400);
 
-  let out;
-  try {
-    out = await callOpenAI(
-      env,
-      user,
-      SYSTEM,
-      `JOB DESCRIPTION:\n${jd}\n\nRESUME (JSON):\n${JSON.stringify(resume)}${
-        pages ? `\n\nThe resume is currently ${pages} page${pages === 1 ? "" : "s"} long.` : ""
-      }`,
-      "tailor",
-      SCHEMA
-    );
-  } catch {
+  // One call for the whole-resume decisions (summary, skills, gaps, cuts) and,
+  // in parallel, one call per section part so every entry gets full attention.
+  const prompt = `JOB DESCRIPTION:\n${jd}\n\nRESUME (JSON):\n${JSON.stringify(resume)}${
+    pages ? `\n\nThe resume is currently ${pages} page${pages === 1 ? "" : "s"} long.` : ""
+  }`;
+  const jobs = sectionJobs(resume);
+  const [main, ...parts] = await Promise.allSettled([
+    callOpenAI(env, user, SYSTEM, prompt, "tailor", SCHEMA),
+    ...jobs.map(([target, entries]) => rewriteSection(env, user, jd, resume, target, entries)),
+  ]);
+  if (main.status !== "fulfilled")
     return error("upstream_error", "The AI service is busy. Nothing was used; please try again.", 500);
-  }
+  const out = main.value;
+  // A section part that failed just adds nothing; the rest still comes back.
+  out.edits = [
+    ...(out.edits || []).filter((e) => e.target === "summary"),
+    ...parts.flatMap((p) => (p.status === "fulfilled" ? p.value : [])),
+  ];
 
   // Guard rails: drop anything that points nowhere, adds numbers, or balloons.
   const allText = JSON.stringify(resume);
@@ -260,10 +373,10 @@ export const onRequestPost = async ({ request, env }) => {
     })
     .map((e) => ({ ...e, before: beforeOf(resume, e) || "" }));
 
-  let skills = Array.isArray(out.skills) ? out.skills.map((s) => str(s, MAX_LINE)) : [];
-  const sameSkills =
-    skills.length === resume.skills.length &&
-    skills.map(items).sort().join("#") === resume.skills.map(items).sort().join("#");
+  let skills = Array.isArray(out.skills)
+    ? out.skills.map((x) => str(x, MAX_LINE)).filter(Boolean).slice(0, 12)
+    : [];
+  const sameSkills = skillItems(skills) === skillItems(resume.skills);
   if (!sameSkills || skills.join("\n") === resume.skills.join("\n")) skills = [];
 
   const targets = ["summary", "work", "projects", "education", "skills"];

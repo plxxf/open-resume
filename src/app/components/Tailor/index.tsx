@@ -424,7 +424,7 @@ export const TailorPanel = () => {
                   />
                   <span className="flex flex-col gap-1 text-sm">
                     <span className="text-xs font-semibold uppercase tracking-wide text-gray-500">
-                      Skills order
+                      Skills, regrouped for this job
                     </span>
                     {result.skills.map((s, i) => (
                       <span key={i} className="text-gray-900">
@@ -432,7 +432,7 @@ export const TailorPanel = () => {
                       </span>
                     ))}
                     <span className="text-xs text-blue-700">
-                      Same skills, with the ones this job asks for first.
+                      The same skills you listed, grouped and ordered for this job. Nothing added.
                     </span>
                   </span>
                 </label>
