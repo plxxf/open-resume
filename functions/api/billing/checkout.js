@@ -1,4 +1,4 @@
-import { json, error, sameOrigin, getUser, missingConfig } from "../../../server/lib.js";
+import { json, error, sameOrigin, getUser, missingConfig, isAdmin } from "../../../server/lib.js";
 import { PLANS, stripe, lifetimeLeft } from "../../../server/billing.js";
 
 // Starts a Stripe Checkout for one plan. "single" needs no sign-in (Stripe
@@ -50,6 +50,9 @@ export const onRequestPost = async ({ request, env }) => {
     const session = await stripe(env, "POST", "checkout/sessions", params);
     return json({ url: session.url });
   } catch (e) {
+    // The site owner sees Stripe's own reason, to fix the setup.
+    if (user && isAdmin(env, user))
+      return json({ error: { code: "stripe_error", message: `Stripe: ${e.message}` } }, 500);
     return error("stripe_error", "Payment could not start. Please try again.", 500);
   }
 };
