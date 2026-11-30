@@ -1,5 +1,5 @@
 "use client";
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import {
   AI_EDITED_EVENT,
   startCheckout,
@@ -46,7 +46,7 @@ export interface AuthState {
   error: string;
 }
 
-let state: AuthState = {
+const INITIAL: AuthState = {
   loaded: false,
   aiReady: false,
   googleClientId: "",
@@ -59,6 +59,7 @@ let state: AuthState = {
   dialog: { open: false, reason: "" },
   error: "",
 };
+let state: AuthState = INITIAL;
 const listeners = new Set<() => void>();
 const set = (patch: Partial<AuthState>) => {
   state = { ...state, ...patch };
@@ -126,11 +127,13 @@ const load = () => {
 };
 
 export const useAuth = () => {
-  if (typeof window !== "undefined") load();
+  // Load after the first render, so the first client render matches the
+  // server-rendered page (no hydration mismatch).
+  useEffect(load, []);
   return useSyncExternalStore(
     subscribe,
     () => state,
-    () => state
+    () => INITIAL
   );
 };
 

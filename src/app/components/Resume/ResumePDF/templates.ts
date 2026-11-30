@@ -36,7 +36,7 @@ export const TEMPLATES: Record<TemplateId, TemplateConfig> = {
   standard: {
     id: "standard",
     name: "Standard",
-    note: "Clear section bands",
+    note: "Clean and simple",
     pdfFont: "Helvetica",
     cssFont: SANS,
     nameColor: INK,
@@ -52,7 +52,7 @@ export const TEMPLATES: Record<TemplateId, TemplateConfig> = {
   classic: {
     id: "classic",
     name: "Classic",
-    note: "Academic serif layout",
+    note: "Traditional look",
     pdfFont: "Times-Roman",
     cssFont: SERIF,
     nameColor: INK,
@@ -68,7 +68,7 @@ export const TEMPLATES: Record<TemplateId, TemplateConfig> = {
   modern: {
     id: "modern",
     name: "Modern",
-    note: "Structured side panel",
+    note: "Skills in a side column",
     pdfFont: "Helvetica",
     cssFont: SANS,
     nameColor: BLUE,

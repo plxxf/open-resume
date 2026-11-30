@@ -55,8 +55,8 @@ export const ProjectsForm = () => {
             />
             <BulletListTextarea
               name="descriptions"
-              label="Description"
-              placeholder="Bullet points"
+              label="What you did"
+              placeholder="One point per line"
               value={descriptions}
               onChange={handleProjectChange}
               labelClassName="col-span-full"

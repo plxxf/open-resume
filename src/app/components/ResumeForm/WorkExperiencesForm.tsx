@@ -48,7 +48,7 @@ export const WorkExperiencesForm = () => {
               label="Company"
               labelClassName="col-span-full"
               name="company"
-              placeholder="Khan Academy"
+              placeholder="Company name"
               value={company}
               onChange={handleWorkExperienceChange}
             />
@@ -56,7 +56,7 @@ export const WorkExperiencesForm = () => {
               label="Job Title"
               labelClassName="col-span-4"
               name="jobTitle"
-              placeholder="Software Engineer"
+              placeholder="Your job title"
               value={jobTitle}
               onChange={handleWorkExperienceChange}
             />
@@ -69,10 +69,10 @@ export const WorkExperiencesForm = () => {
               onChange={handleWorkExperienceChange}
             />
             <BulletListTextarea
-              label="Description"
+              label="What you did"
               labelClassName="col-span-full"
               name="descriptions"
-              placeholder="Bullet points"
+              placeholder="One point per line, e.g. Led weekly site safety checks"
               value={descriptions}
               onChange={handleWorkExperienceChange}
             />

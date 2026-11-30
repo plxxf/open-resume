@@ -53,7 +53,7 @@ export const EducationsForm = () => {
               label="School"
               labelClassName="col-span-4"
               name="school"
-              placeholder="Cornell University"
+              placeholder="National University of Singapore"
               value={school}
               onChange={handleEducationChange}
             />
@@ -66,10 +66,10 @@ export const EducationsForm = () => {
               onChange={handleEducationChange}
             />
             <Input
-              label="Degree & Major"
+              label="Degree and major"
               labelClassName="col-span-4"
               name="degree"
-              placeholder="Bachelor of Science in Computer Engineering"
+              placeholder="Bachelor of Science in Computer Science"
               value={degree}
               onChange={handleEducationChange}
             />
@@ -83,10 +83,10 @@ export const EducationsForm = () => {
             />
             <div className="relative col-span-full">
               <BulletListTextarea
-                label="Additional Information (Optional)"
+                label="Details (optional)"
                 labelClassName="col-span-full"
                 name="descriptions"
-                placeholder="Free paragraph space to list out additional activities, courses, awards etc"
+                placeholder="Courses, awards, activities: one per line"
                 value={descriptions}
                 onChange={handleEducationChange}
                 showBulletPoints={showBulletPoints}

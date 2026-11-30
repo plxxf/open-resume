@@ -373,10 +373,8 @@ export const TailorPanel = () => {
         </div>
       )}
       <p className="text-sm text-gray-600">
-        Paste the job description. AI rewrites your summary and bullet points in
-        the job&apos;s language using only facts already in your resume. Then
-        you tick any job requirements you have done but left out, and we add
-        those too. You approve every change.
+        Paste the job ad. AI rewrites your resume to fit it, using only what your
+        resume already says. You check every change.
       </p>
       <label className="text-base font-medium text-gray-700">
         Job description
@@ -384,7 +382,7 @@ export const TailorPanel = () => {
           className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm font-normal text-gray-900 shadow-sm outline-none"
           rows={5}
           value={jd}
-          placeholder="Paste responsibilities, requirements and nice-to-haves"
+          placeholder="Paste the full job ad here"
           onChange={(e) => changeJd(e.target.value)}
         />
       </label>
@@ -518,7 +516,7 @@ export const TailorPanel = () => {
           {result.remove.length > 0 && (
             <>
               <p className="mt-2 text-sm font-medium text-gray-800">
-                Suggested cuts: these add little for this job. Untick anything you want to keep.
+                We suggest removing these. Untick any you want to keep.
               </p>
               <ul className="flex flex-col gap-3">
                 {result.remove.map((c, i) => (
