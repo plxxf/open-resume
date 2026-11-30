@@ -18,38 +18,19 @@ import {
 import { NonEnglishFontsCSSLazyLoader } from "components/fonts/NonEnglishFontsCSSLoader";
 import { showOriginal, useCompare } from "components/Tailor/compare";
 
-/** Before/after switch, shown once AI has changed the resume. */
-const CompareSwitch = ({ showing }: { showing: boolean }) => (
-  <div className="absolute left-1/2 top-3 z-10 flex -translate-x-1/2 items-center gap-2">
-    <div
-      className="flex rounded-full border border-gray-300 bg-white p-1 text-sm shadow-md"
-      role="group"
-      aria-label="Compare with the resume before AI changes"
-    >
-      {(
-        [
-          ["Before", true],
-          ["After", false],
-        ] as const
-      ).map(([label, value]) => (
-        <button
-          key={label}
-          type="button"
-          aria-pressed={showing === value}
-          onClick={() => showOriginal(value)}
-          className={`rounded-full px-4 py-1 font-medium ${
-            showing === value ? "bg-blue-600 text-white" : "text-gray-600 hover:text-gray-900"
-          }`}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
-    {showing && (
-      <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-medium text-amber-900 shadow">
-        Viewing your resume before AI changes
-      </span>
-    )}
+/** Thin one-line notice on top of the preview while it shows the old version. */
+const BeforeBanner = () => (
+  <div className="pointer-events-none absolute left-0 right-0 top-0 z-10 flex justify-center px-4 pt-2">
+    <p className="flex items-center gap-2 whitespace-nowrap rounded-full bg-amber-100 px-3 py-1 text-xs font-medium text-amber-900 shadow-sm">
+      Before AI changes
+      <button
+        type="button"
+        className="pointer-events-auto underline"
+        onClick={() => showOriginal(false)}
+      >
+        Show new version
+      </button>
+    </p>
   </div>
 );
 
@@ -78,7 +59,7 @@ export const Resume = () => {
       <div className="relative flex justify-center md:justify-start">
         <FlexboxSpacer maxWidth={50} className="hidden md:block" />
         <div className="relative">
-          {compare.original && <CompareSwitch showing={compare.showing} />}
+          {compare.showing && compare.original && <BeforeBanner />}
           <section
             id="resume-preview"
             className="h-[calc(100vh-var(--top-nav-bar-height)-var(--resume-control-bar-height))] overflow-y-auto overflow-x-hidden md:p-[var(--resume-padding)]">

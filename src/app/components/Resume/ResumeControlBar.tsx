@@ -8,6 +8,39 @@ import {
 } from "@heroicons/react/24/outline";
 import { usePDF } from "@react-pdf/renderer";
 import dynamic from "next/dynamic";
+import { showOriginal, useCompare } from "components/Tailor/compare";
+
+/** Compact Before / After switch, shown once AI has changed the resume. */
+const CompareSwitch = () => {
+  const { original, showing } = useCompare();
+  if (!original) return null;
+  return (
+    <div
+      className="mr-3 flex shrink-0 rounded-full border border-gray-300 bg-white p-0.5 text-xs"
+      role="group"
+      aria-label="Compare with the resume before AI changes"
+    >
+      {(
+        [
+          ["Before", true],
+          ["After", false],
+        ] as const
+      ).map(([label, value]) => (
+        <button
+          key={label}
+          type="button"
+          aria-pressed={showing === value}
+          onClick={() => showOriginal(value)}
+          className={`rounded-full px-3 py-0.5 font-medium ${
+            showing === value ? "bg-blue-600 text-white" : "text-gray-600 hover:text-gray-900"
+          }`}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+};
 
 const ResumeControlBar = ({
   scale,
@@ -79,6 +112,7 @@ const ResumeControlBar = ({
         </label>
       </div>
       <div className="flex items-center">
+      <CompareSwitch />
       {pageCount !== null && (
         <span className="ml-2 whitespace-nowrap text-sm text-gray-500">
           {pageCount} {pageCount === 1 ? "page" : "pages"}
