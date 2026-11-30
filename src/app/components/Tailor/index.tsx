@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { getAuthState, markSignedOut, openSignIn, setLeft, useAuth } from "components/Auth/auth";
+import { rememberOriginal, showOriginal, useCompare } from "components/Tailor/compare";
 import { useAppDispatch, useAppSelector } from "lib/redux/hooks";
 import { selectResume, setResume } from "lib/redux/resumeSlice";
 import type { Resume } from "lib/redux/types";
@@ -76,6 +77,7 @@ export const TailorPanel = () => {
   const resume = useAppSelector(selectResume);
 
   const auth = useAuth();
+  const compare = useCompare();
   const { user, left, perDay } = auth;
   const [jd, setJd] = useState("");
   const [busy, setBusy] = useState(false);
@@ -165,6 +167,8 @@ export const TailorPanel = () => {
     const chosen = result.edits.filter((_, i) => picked[i]);
     const cuts = result.remove.filter((_, i) => pickedCuts[i]);
     const next = applyEdits(resume, chosen, pickSkills ? result.skills : null, [], cuts);
+    rememberOriginal(resume);
+    showOriginal(false);
     setUndo(resume);
     dispatch(setResume(next));
     // Whole entries were removed: point missing keywords at the right entries again.
@@ -231,6 +235,8 @@ export const TailorPanel = () => {
       .then((r) => {
         // The user already confirmed these: add them straight away (Undo is there).
         const next = applyEdits(resume, r.edits, null, r.skills);
+        rememberOriginal(resume);
+        showOriginal(false);
         setUndo(resume);
         dispatch(setResume(next));
         const done = new Set(
@@ -364,6 +370,19 @@ export const TailorPanel = () => {
             <button type="button" className="btn-secondary" onClick={showPreview}>
               Check the preview
             </button>
+            {compare.original && (
+              <button
+                type="button"
+                className="btn-secondary"
+                aria-pressed={compare.showing}
+                onClick={() => {
+                  showOriginal(!compare.showing);
+                  showPreview();
+                }}
+              >
+                {compare.showing ? "Back to new version" : "Compare with before"}
+              </button>
+            )}
           </div>
         </div>
       )}
