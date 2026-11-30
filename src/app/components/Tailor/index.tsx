@@ -257,7 +257,7 @@ export const TailorPanel = () => {
         setPickedSkillAdds(true);
         if (!r.edits.length && !r.skills.length)
           setMessage({
-            text: "We could not place these keywords without inventing details. Add a short note on what you did and try again.",
+            text: `We couldn't write a line for ${r.notPlaced.join(", ") || "these"} that stays true to your resume. Add a bit more to the note (what you did and where) and try again.`,
             bad: true,
           });
       })

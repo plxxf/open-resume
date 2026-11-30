@@ -26,16 +26,28 @@ import {
 const MAX_CONFIRMED = 8;
 const TARGETS = ["summary", "work", "projects", "education", "skills"];
 
-// True when every word of the keyword shows up (by its first 5 letters), so
-// "incident investigation" matches "Investigated near-miss incidents".
+// Words that carry no meaning of their own in a job keyword ("handle site
+// incident management", "perform audits and inspections").
+// prettier-ignore
+const FILLER = new Set(["and", "the", "for", "with", "of", "to", "in", "on", "a", "an", "all", "any", "related",
+  "handle", "handling", "conduct", "conducting", "perform", "performing", "ensure", "ensuring", "provide",
+  "providing", "support", "supporting", "carry", "out", "assist", "assisting", "help", "manage", "work",
+  "working", "strong", "good", "excellent", "knowledge", "experience", "ability", "skills", "skill"]);
+const words = (s) => s.toLowerCase().match(/[a-z0-9+#]+/g) || [];
 const roots = (s) =>
-  (s.toLowerCase().match(/[a-z0-9+#.]+/g) || [])
-    .filter((w) => w.length > 2 && !["and", "the", "for", "with"].includes(w))
+  words(s)
+    .filter((w) => !FILLER.has(w) && (w.length > 2 || /\d/.test(w)))
     .map((w) => w.slice(0, 5));
+
+// The line must carry the keyword's meaning: most of its content words (by
+// their first 5 letters, so "incident investigation" matches "Investigated
+// near-miss incidents"). One of three may be missing.
 const mentions = (text, kw) => {
-  const words = new Set((text.toLowerCase().match(/[a-z0-9+#.]+/g) || []).map((w) => w.slice(0, 5)));
-  const need = roots(kw);
-  return need.length > 0 && need.every((r) => words.has(r));
+  const have = new Set(words(text).map((w) => w.slice(0, 5)));
+  const need = [...new Set(roots(kw))];
+  if (!need.length) return false;
+  const hits = need.filter((r) => have.has(r)).length;
+  return need.length <= 2 ? hits === need.length : hits >= Math.ceil(need.length * 0.66);
 };
 
 const SCHEMA = {
@@ -64,7 +76,7 @@ const SCHEMA = {
 };
 
 const SYSTEM = `You add job keywords to a resume. The candidate has CONFIRMED that each keyword below is true for them, sometimes with a short note on what they did.
-For each confirmed keyword, do exactly one of these:
+For each confirmed keyword, do exactly one of these. Use the keyword's important words in the line, in natural grammar (for "handle site incident management" you may write "...supporting site incident management").
 - Rewrite one existing bullet in the suggested entry (or the best-fitting entry) so it naturally includes the keyword. Use "bullet" = that bullet's index. Prefer this when an existing bullet is clearly about related work.
 - Add one new bullet to an entry. Use "bullet" = -1. Build it only from the candidate's note and facts already in that entry.
 - If it is a tool, software, certification or standard (e.g. "ISO 45001", "AutoCAD"), and the note gives no context for a bullet, put the keyword in "skills" instead of an edit.

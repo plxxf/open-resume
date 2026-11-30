@@ -74,8 +74,9 @@ Targets and indexes:
 - "work", "projects", "education": entry = index of the entry, bullet = index of the bullet in that entry.
 - "custom": entry 0, bullet = index of the line.
 "skills": the same skill lines in a better order for this job, with the items inside each line reordered so job-relevant ones come first. Do not add, drop or rename items. Return [] if the order is already good.
-"missing": up to 8 important skills, duties or experiences from the job description that the resume does not show, most important first. Never put these into edits. For each:
-- "keyword": the job's own term, short (e.g. "incident investigation").
+"missing": up to 8 important skills, duties or experiences from the job description that the resume does NOT show in any wording, most important first. Never put these into edits.
+Before listing one, check the whole resume: if it already shows the same kind of work in other words (e.g. the job says "conduct trainings" and the resume says "developed safety onboarding videos"; the job says "audits and inspections" and the resume says "site inspections"), do NOT list it; cover it with an edit instead. Only list what is truly absent. For each:
+- "keyword": a short NOUN phrase of 1–3 words taken from the job, with no leading verb (e.g. "incident management", "contractor management", "emergency response", "ISO 45001"; not "handle site incident management").
 - "ask": one plain yes/no question to the candidate, e.g. "Have you investigated or reported a workplace incident?"
 - "note": an example of what counts, in a few words (e.g. "near-miss reports, root-cause analysis, accident reports").
 - "target" and "entry": where it would fit best in this resume: the work/projects/education entry index it most likely belongs to, or "skills" (entry 0) for a tool or certification, or "summary" (entry 0).
