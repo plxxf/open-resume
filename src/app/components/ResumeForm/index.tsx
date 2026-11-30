@@ -44,12 +44,12 @@ export const ResumeForm = () => {
     >
       <section className="flex max-w-2xl flex-col gap-8 p-[var(--resume-padding)]">
         <TailorPanel />
+        <ThemeForm />
         <ProfileForm />
         {formsOrder.map((form) => {
           const Component = formTypeToComponent[form];
           return <Component key={form} />;
         })}
-        <ThemeForm />
         <br />
       </section>
       <FlexboxSpacer maxWidth={50} className="hidden md:block" />
