@@ -44,6 +44,20 @@ const SCHEMA = {
       },
     },
     skills: { type: "array", items: { type: "string" } },
+    remove: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["target", "entry", "bullet", "why"],
+        properties: {
+          target: { type: "string", enum: ["work", "projects", "education", "custom"] },
+          entry: { type: "integer" },
+          bullet: { type: "integer" },
+          why: { type: "string" },
+        },
+      },
+    },
     missing: {
       type: "array",
       items: {
@@ -80,7 +94,13 @@ Before listing one, check the whole resume: if it already shows the same kind of
 - "ask": one plain yes/no question to the candidate, e.g. "Have you investigated or reported a workplace incident?"
 - "note": an example of what counts, in a few words (e.g. "near-miss reports, root-cause analysis, accident reports").
 - "target" and "entry": where it would fit best in this resume: the work/projects/education entry index it most likely belongs to, or "skills" (entry 0) for a tool or certification, or "summary" (entry 0).
-"why": one short sentence explaining the change in terms of the job.`;
+"why": one short sentence explaining the change in terms of the job.
+"remove": cut what does not help this application, so the resume reads as made for this job and fits its page target (one page for students and new graduates unless they have several years of relevant work). For each cut:
+- "bullet" = index of a bullet to delete, or -1 to delete the whole entry.
+- Cut bullets unrelated to this job, repetitive bullets that say the same thing as another, and minor details. Cut a whole entry only if it is unrelated to this job AND the resume has enough stronger content without it (e.g. an old, unrelated side role).
+- Never cut the most recent work entry, any degree (education entry; you may cut its bullets), or the only entry of a section. Keep at least one bullet in every entry you keep. Do not both edit and cut the same bullet.
+- If the resume is already over its page target, cut more; if it is short, cut only what is clearly irrelevant. Return [] if nothing should go.
+- "why": one short sentence in terms of this job (e.g. "Software work is unrelated to this EHS role").`
 
 const items = (line) =>
   line
@@ -89,6 +109,81 @@ const items = (line) =>
     .filter(Boolean)
     .sort()
     .join("|");
+
+const entryLabel = (r, target, entry) => {
+  const e = r[target] && r[target][entry];
+  if (!e) return "";
+  if (target === "work") return [e.title, e.company].filter(Boolean).join(", ");
+  if (target === "projects") return e.name;
+  return [e.school, e.degree].filter(Boolean).join(", ");
+};
+
+/**
+ * Keeps only safe cuts: real places, not the most recent job, the first
+ * (highest) degree or a section's only entry, never a bullet that is also
+ * being edited, and never every bullet of a kept entry.
+ */
+const guardRemovals = (resume, list, edited) => {
+  const wholeEntries = new Set();
+  const bulletCuts = [];
+  for (const raw of (Array.isArray(list) ? list : []).slice(0, 15)) {
+    const target = raw && raw.target;
+    const entry = Number.isInteger(raw.entry) ? raw.entry : -1;
+    const bullet = Number.isInteger(raw.bullet) ? raw.bullet : -2;
+    const why = str(raw.why, 200);
+    if (target === "custom") {
+      if (bullet >= 0 && resume.custom[bullet] && !edited.has(`custom:0:${bullet}`))
+        bulletCuts.push({ target, entry: 0, bullet, why });
+      continue;
+    }
+    const entries = resume[target];
+    if (!Array.isArray(entries) || !entries[entry]) continue;
+    if (bullet === -1) {
+      if (entries.length < 2) continue; // only entry of its section
+      if (target === "education") continue; // degrees stay; only their bullets can go
+      if (target === "work" && entry === 0) continue; // most recent job
+      wholeEntries.add(`${target}:${entry}`);
+      continue;
+    }
+    if (!entries[entry].bullets[bullet] || edited.has(`${target}:${entry}:${bullet}`)) continue;
+    bulletCuts.push({ target, entry, bullet, why });
+  }
+  // Whole-entry cuts first; keep their reasons.
+  const out = [];
+  for (const raw of Array.isArray(list) ? list : []) {
+    const key = `${raw && raw.target}:${raw && raw.entry}`;
+    if (raw && raw.bullet === -1 && wholeEntries.has(key)) {
+      wholeEntries.delete(key);
+      out.push({
+        target: raw.target,
+        entry: raw.entry,
+        bullet: -1,
+        before: entryLabel(resume, raw.target, raw.entry),
+        why: str(raw.why, 200),
+      });
+    }
+  }
+  const cutEntries = new Set(out.map((c) => `${c.target}:${c.entry}`));
+  // Bullet cuts: skip ones inside a cut entry; never empty an entry.
+  const byEntry = new Map();
+  for (const c of bulletCuts) {
+    const key = `${c.target}:${c.entry}`;
+    if (cutEntries.has(key)) continue;
+    const set = byEntry.get(key) || new Map();
+    set.set(c.bullet, c);
+    byEntry.set(key, set);
+  }
+  for (const [key, cuts] of byEntry) {
+    const [target, entryStr] = key.split(":");
+    const lines = target === "custom" ? resume.custom : resume[target][Number(entryStr)].bullets;
+    const kept = lines.filter((l, i) => l.trim() && !cuts.has(i)).length;
+    let list = [...cuts.values()].sort((a, b) => a.bullet - b.bullet);
+    if (kept === 0) list = list.slice(0, -1); // leave the last one
+    for (const c of list)
+      out.push({ ...c, before: target === "custom" ? resume.custom[c.bullet] : lines[c.bullet] });
+  }
+  return out;
+};
 
 export const onRequestPost = async ({ request, env }) => {
   if (!sameOrigin(request)) return error("forbidden", "Bad origin.", 403);
@@ -113,6 +208,7 @@ export const onRequestPost = async ({ request, env }) => {
   }
   const jd = str(body.jd, MAX_JD);
   const resume = cleanResume(body.resume);
+  const pages = Number.isInteger(body.pages) && body.pages > 0 && body.pages < 20 ? body.pages : 0;
   if (jd.length < 80) return error("bad_request", "Paste the full job description first.", 400);
   if (!hasContent(resume)) return error("bad_request", "Add your resume content first.", 400);
 
@@ -122,7 +218,9 @@ export const onRequestPost = async ({ request, env }) => {
       env,
       user,
       SYSTEM,
-      `JOB DESCRIPTION:\n${jd}\n\nRESUME (JSON):\n${JSON.stringify(resume)}`,
+      `JOB DESCRIPTION:\n${jd}\n\nRESUME (JSON):\n${JSON.stringify(resume)}${
+        pages ? `\n\nThe resume is currently ${pages} page${pages === 1 ? "" : "s"} long.` : ""
+      }`,
       "tailor",
       SCHEMA
     );
@@ -182,6 +280,8 @@ export const onRequestPost = async ({ request, env }) => {
     })
     .filter((m) => m.keyword && !lowerText.includes(m.keyword.toLowerCase()));
 
+  const remove = guardRemovals(resume, out.remove, seen);
+
   await addUsage(env, user.sub, used);
-  return json({ edits, skills, missing, left: Math.max(0, perUser - used.mine - 1) });
+  return json({ edits, skills, missing, remove, left: Math.max(0, perUser - used.mine - 1) });
 };

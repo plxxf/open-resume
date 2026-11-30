@@ -46,6 +46,10 @@ const ResumeControlBar = ({
       cancelled = true;
     };
   }, [instance.blob]);
+  // Let the AI panel know how long the resume is now.
+  useEffect(() => {
+    if (pageCount) document.documentElement.dataset.resumePages = String(pageCount);
+  }, [pageCount]);
 
   return (
     <div className="sticky bottom-0 left-0 right-0 flex h-[var(--resume-control-bar-height)] items-center justify-center px-[var(--resume-padding)] text-gray-600 lg:justify-between">

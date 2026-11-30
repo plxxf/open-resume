@@ -82,6 +82,7 @@ export const TailorPanel = () => {
   const [result, setResult] = useState<TailorResult | null>(null);
   const [picked, setPicked] = useState<boolean[]>([]);
   const [pickSkills, setPickSkills] = useState(true);
+  const [pickedCuts, setPickedCuts] = useState<boolean[]>([]);
   const [missing, setMissing] = useState<MissingKeyword[]>([]);
   // Missing keywords the user says are true for them, with an optional note.
   const [have, setHave] = useState<Record<string, { on: boolean; detail: string }>>({});
@@ -127,9 +128,10 @@ export const TailorPanel = () => {
         setResult(r);
         setMissing(r.missing);
         setPicked(r.edits.map(() => true));
+        setPickedCuts(r.remove.map(() => true));
         setPickSkills(true);
         setLeft(r.left);
-        if (!r.edits.length && !r.skills.length)
+        if (!r.edits.length && !r.skills.length && !r.remove.length)
           setMessage({ text: "No changes suggested: your wording already fits this job well." });
       })
       .catch((e: ApiError) => {
@@ -142,13 +144,28 @@ export const TailorPanel = () => {
   const apply = () => {
     if (!result) return;
     const chosen = result.edits.filter((_, i) => picked[i]);
-    const next = applyEdits(resume, chosen, pickSkills ? result.skills : null);
+    const cuts = result.remove.filter((_, i) => pickedCuts[i]);
+    const next = applyEdits(resume, chosen, pickSkills ? result.skills : null, [], cuts);
     setUndo(resume);
     dispatch(setResume(next));
+    // Whole entries were removed: point missing keywords at the right entries again.
+    const gone = cuts.filter((c) => c.bullet < 0);
+    if (gone.length)
+      setMissing((list) =>
+        list.map((m) => {
+          if (m.target !== "work" && m.target !== "projects" && m.target !== "education") return m;
+          const removed = gone.filter((c) => c.target === m.target);
+          if (removed.some((c) => c.entry === m.entry)) return { ...m, target: "work", entry: 0 };
+          return { ...m, entry: m.entry - removed.filter((c) => c.entry < m.entry).length };
+        })
+      );
     const n = chosen.length + (pickSkills && result.skills.length ? 1 : 0);
     setResult(null);
     setMessage({
-      text: `Applied ${n} change${n === 1 ? "" : "s"}. Check every line before you export.`,
+      text:
+        `Applied ${n} change${n === 1 ? "" : "s"}` +
+        (cuts.length ? ` and removed ${cuts.length} item${cuts.length === 1 ? "" : "s"}` : "") +
+        ". Check every line before you export.",
     });
   };
 
@@ -161,7 +178,9 @@ export const TailorPanel = () => {
   };
 
   const ticked = missing.filter((m) => have[m.keyword]?.on);
-  const reviewing = Boolean(result && (result.edits.length > 0 || result.skills.length > 0));
+  const reviewing = Boolean(
+    result && (result.edits.length > 0 || result.skills.length > 0 || result.remove.length > 0)
+  );
 
   const showPreview = () => {
     const el = document.getElementById("resume-preview");
@@ -319,7 +338,7 @@ export const TailorPanel = () => {
         </div>
       )}
 
-      {result && (result.edits.length > 0 || result.skills.length > 0) && (
+      {result && reviewing && (
         <div className="flex flex-col gap-3">
           <p className="text-sm font-medium text-gray-800">
             Suggested changes: untick any you don&apos;t want.
@@ -360,6 +379,42 @@ export const TailorPanel = () => {
               </li>
             )}
           </ul>
+          {result.remove.length > 0 && (
+            <>
+              <p className="mt-2 text-sm font-medium text-gray-800">
+                Suggested cuts: these add little for this job. Untick anything you want to keep.
+              </p>
+              <ul className="flex flex-col gap-3">
+                {result.remove.map((c, i) => (
+                  <li key={`cut-${i}`} className="rounded-md border border-red-100 bg-red-50/40 p-3">
+                    <label className="flex gap-3">
+                      <input
+                        type="checkbox"
+                        className="mt-1"
+                        checked={pickedCuts[i] ?? false}
+                        onChange={() =>
+                          setPickedCuts((p) => p.map((v, j) => (j === i ? !v : v)))
+                        }
+                      />
+                      <span className="flex flex-col gap-1 text-sm">
+                        <span className="text-xs font-semibold uppercase tracking-wide text-red-700">
+                          {c.bullet < 0
+                            ? `Remove whole ${c.target === "projects" ? "project" : "entry"}`
+                            : `Remove bullet · ${
+                                c.target === "custom"
+                                  ? "Extra section"
+                                  : placeLabel(resume, c.target, c.entry)
+                              }`}
+                        </span>
+                        <span className="text-gray-500 line-through">{c.before}</span>
+                        {c.why && <span className="text-xs text-red-700">{c.why}</span>}
+                      </span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
           <div className="flex gap-3">
             <button type="button" className="btn-primary" onClick={apply}>
               Apply selected

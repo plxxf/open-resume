@@ -17,10 +17,20 @@ export interface MissingKeyword {
   target: "summary" | "work" | "projects" | "education" | "skills";
   entry: number;
 }
+/** A suggested cut: a bullet, or a whole entry when bullet = -1. */
+export interface TailorCut {
+  target: "work" | "projects" | "education" | "custom";
+  entry: number;
+  bullet: number;
+  /** The bullet's text, or the entry's label ("Title, Company"). */
+  before: string;
+  why: string;
+}
 export interface TailorResult {
   edits: TailorEdit[];
   skills: string[];
   missing: MissingKeyword[];
+  remove: TailorCut[];
   left: number;
 }
 export interface AddResult {
@@ -100,11 +110,62 @@ export const toCompact = (r: Resume) => ({
   skills: r.skills.descriptions.filter((s) => s.trim()),
 });
 
+/** Page count of the current PDF, published by the preview's control bar. */
+const currentPages = () => {
+  const n = Number(document.documentElement.dataset.resumePages);
+  return Number.isInteger(n) && n > 0 ? n : undefined;
+};
+
 export const tailor = (jd: string, resume: Resume) =>
   call<TailorResult>("/api/tailor", {
     method: "POST",
-    body: JSON.stringify({ jd, resume: toCompact(resume) }),
-  });
+    body: JSON.stringify({ jd, resume: toCompact(resume), pages: currentPages() }),
+  }).then((r) => ({ ...r, remove: r.remove || [] }));
+
+/** The label the server uses for a whole entry, to check a cut still points at it. */
+export const entryLabel = (r: Resume, target: TailorCut["target"], entry: number) => {
+  if (target === "work") {
+    const w = r.workExperiences[entry];
+    return w ? [w.jobTitle, w.company].filter(Boolean).join(", ") : undefined;
+  }
+  if (target === "projects") return r.projects[entry]?.project;
+  if (target === "education") {
+    const e = r.educations[entry];
+    return e ? [e.school, e.degree].filter(Boolean).join(", ") : undefined;
+  }
+  return undefined;
+};
+
+/**
+ * Applies cuts from the bottom up so indexes stay valid, and only where the
+ * line or entry still matches what the AI saw.
+ */
+const applyCuts = (next: Resume, cuts: TailorCut[]) => {
+  const linesOf = (c: TailorCut) =>
+    c.target === "custom"
+      ? next.custom.descriptions
+      : c.target === "work"
+      ? next.workExperiences[c.entry]?.descriptions
+      : c.target === "projects"
+      ? next.projects[c.entry]?.descriptions
+      : next.educations[c.entry]?.descriptions;
+  const bulletCuts = cuts
+    .filter((c) => c.bullet >= 0)
+    .sort((a, b) => a.target.localeCompare(b.target) || a.entry - b.entry || b.bullet - a.bullet);
+  for (const c of bulletCuts) {
+    const lines = linesOf(c);
+    if (lines && lines[c.bullet] === c.before) lines.splice(c.bullet, 1);
+  }
+  const entryCuts = cuts
+    .filter((c) => c.bullet < 0 && c.target !== "custom")
+    .sort((a, b) => b.entry - a.entry);
+  for (const c of entryCuts) {
+    if (entryLabel(next, c.target, c.entry) !== c.before) continue;
+    if (c.target === "work") next.workExperiences.splice(c.entry, 1);
+    else if (c.target === "projects") next.projects.splice(c.entry, 1);
+    else if (c.target === "education") next.educations.splice(c.entry, 1);
+  }
+};
 
 export const addKeywords = (
   jd: string,
@@ -135,7 +196,8 @@ export const applyEdits = (
   resume: Resume,
   edits: TailorEdit[],
   skills: string[] | null,
-  addSkills: string[] = []
+  addSkills: string[] = [],
+  cuts: TailorCut[] = []
 ): Resume => {
   const next: Resume = structuredClone(resume);
   for (const e of edits) {
@@ -164,6 +226,8 @@ export const applyEdits = (
   }
   if (skills && skills.length) next.skills.descriptions = skills;
   if (addSkills.length) next.skills.descriptions = appendSkills(next.skills.descriptions, addSkills);
+  // Cuts last: edits and additions above use the original indexes.
+  if (cuts.length) applyCuts(next, cuts);
   return next;
 };
 
