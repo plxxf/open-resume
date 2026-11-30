@@ -14,7 +14,6 @@ import {
   signIn,
   signOut,
   tailor,
-  type AddResult,
   type MissingKeyword,
   type TailorEdit,
   type TailorResult,
@@ -114,9 +113,8 @@ export const TailorPanel = () => {
   const [missing, setMissing] = useState<MissingKeyword[]>([]);
   // Missing keywords the user says are true for them, with an optional note.
   const [have, setHave] = useState<Record<string, { on: boolean; detail: string }>>({});
-  const [adds, setAdds] = useState<AddResult | null>(null);
-  const [pickedAdds, setPickedAdds] = useState<boolean[]>([]);
-  const [pickedSkillAdds, setPickedSkillAdds] = useState(true);
+  // Lines just added from ticked keywords, shown under the message.
+  const [added, setAdded] = useState<string[]>([]);
   const [undo, setUndo] = useState<Resume | null>(null);
   const googleBtn = useRef<HTMLDivElement>(null);
 
@@ -190,7 +188,7 @@ export const TailorPanel = () => {
     setResult(null);
     setMissing([]);
     setHave({});
-    setAdds(null);
+    setAdded([]);
     setUndo(null);
     if (jd.trim().length < 80) {
       setMessage({ text: "Paste the full job description first.", bad: true });
@@ -231,6 +229,7 @@ export const TailorPanel = () => {
     if (!undo) return;
     dispatch(setResume(undo));
     setUndo(null);
+    setAdded([]);
     setMessage({ text: "Changes undone." });
   };
 
@@ -239,7 +238,6 @@ export const TailorPanel = () => {
   const runAdd = () => {
     if (!ticked.length) return;
     setMessage(null);
-    setAdds(null);
     setBusy(true);
     addKeywords(
       jd,
@@ -252,38 +250,32 @@ export const TailorPanel = () => {
       }))
     )
       .then((r) => {
-        setAdds(r);
-        setPickedAdds(r.edits.map(() => true));
-        setPickedSkillAdds(true);
-        if (!r.edits.length && !r.skills.length)
-          setMessage({
-            text: `We couldn't write a line for ${r.notPlaced.join(", ") || "these"} that stays true to your resume. Add a bit more to the note (what you did and where) and try again.`,
-            bad: true,
-          });
+        // The user already confirmed these: add them straight away (Undo is there).
+        const next = applyEdits(resume, r.edits, null, r.skills);
+        setUndo(resume);
+        dispatch(setResume(next));
+        const done = new Set(
+          [...r.edits.map((e) => e.keyword || ""), ...r.skills].map((k) => k.toLowerCase())
+        );
+        setMissing((list) => list.filter((m) => !done.has(m.keyword.toLowerCase())));
+        setHave({});
+        setAdded([
+          ...r.edits.map((e) => `${placeLabel(resume, e.target, e.entry)}: ${e.after}`),
+          ...(r.skills.length ? [`Skills: ${r.skills.join(", ")}`] : []),
+        ]);
+        const n = r.edits.length + r.skills.length;
+        setMessage({
+          text: n
+            ? `Added ${n} line${n === 1 ? "" : "s"} to your resume. Check the wording before you export.`
+            : "Nothing new to add: your resume already shows these.",
+          bad: !n,
+        });
       })
       .catch((e: ApiError) => {
         if (e.code === "login_required") setUser(null);
         setMessage({ text: e.message, bad: true });
       })
       .finally(() => setBusy(false));
-  };
-
-  const applyAdds = () => {
-    if (!adds) return;
-    const chosen = adds.edits.filter((_, i) => pickedAdds[i]);
-    const skillAdds = pickedSkillAdds ? adds.skills : [];
-    const next = applyEdits(resume, chosen, null, skillAdds);
-    setUndo(resume);
-    dispatch(setResume(next));
-    const done = new Set(
-      [...chosen.map((e) => e.keyword || ""), ...skillAdds].map((k) => k.toLowerCase())
-    );
-    setMissing((list) => list.filter((m) => !done.has(m.keyword.toLowerCase())));
-    const n = chosen.length + skillAdds.length;
-    setAdds(null);
-    setMessage({
-      text: `Added ${n} keyword${n === 1 ? "" : "s"} to your resume. Check every line before you export.`,
-    });
   };
 
   const logout = () => {
@@ -359,6 +351,14 @@ export const TailorPanel = () => {
         </p>
       )}
 
+      {added.length > 0 && (
+        <ul className="flex flex-col gap-1 rounded-md border border-green-200 bg-green-50 p-3 text-sm text-gray-900">
+          {added.map((line, i) => (
+            <li key={i}>+ {line}</li>
+          ))}
+        </ul>
+      )}
+
       {result && (result.edits.length > 0 || result.skills.length > 0) && (
         <div className="flex flex-col gap-3">
           <p className="text-sm font-medium text-gray-800">
@@ -419,8 +419,8 @@ export const TailorPanel = () => {
               {missing.length === 1 ? " it" : " them"}?
             </p>
             <p className="mt-1 text-xs text-amber-800">
-              Tick only what is true for you. A short note on what you did gives a stronger,
-              more accurate line. Anything you leave unticked stays out of your resume.
+              Tick only what is true for you and add a short note on what you did. We polish
+              it into a bullet and add it to your resume. Anything you leave unticked stays out.
             </p>
           </div>
           <ul className="flex flex-col gap-2">
@@ -465,71 +465,18 @@ export const TailorPanel = () => {
               );
             })}
           </ul>
-          {!adds && (
-            <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
                 className="btn-primary"
                 onClick={runAdd}
                 disabled={busy || !ticked.length || !user}
               >
-                {busy ? "Writing…" : ticked.length ? `Add ${ticked.length} to my resume` : "Add to my resume"}
+                {busy ? "Adding…" : ticked.length ? `Add ${ticked.length} to my resume` : "Add to my resume"}
               </button>
               {!ticked.length && (
                 <span className="text-xs text-amber-800">Tick the ones you have done.</span>
               )}
-            </div>
-          )}
-        </div>
-      )}
-
-      {adds && (adds.edits.length > 0 || adds.skills.length > 0) && (
-        <div className="flex flex-col gap-3">
-          <p className="text-sm font-medium text-gray-800">
-            Here is how we would add them. Untick any you don&apos;t want.
-          </p>
-          <ul className="flex flex-col gap-3">
-            {adds.edits.map((e, i) => (
-              <EditItem
-                key={i}
-                edit={e}
-                resume={resume}
-                checked={pickedAdds[i] ?? false}
-                onToggle={() => setPickedAdds((p) => p.map((v, j) => (j === i ? !v : v)))}
-              />
-            ))}
-            {adds.skills.length > 0 && (
-              <li className="rounded-md border border-gray-200 p-3">
-                <label className="flex gap-3">
-                  <input
-                    type="checkbox"
-                    className="mt-1"
-                    checked={pickedSkillAdds}
-                    onChange={() => setPickedSkillAdds((v) => !v)}
-                  />
-                  <span className="flex flex-col gap-1 text-sm">
-                    <span className="text-xs font-semibold uppercase tracking-wide text-gray-500">
-                      Skills · add
-                    </span>
-                    <span className="text-gray-900">{adds.skills.join(", ")}</span>
-                  </span>
-                </label>
-              </li>
-            )}
-          </ul>
-          {adds.notPlaced.length > 0 && (
-            <p className="text-xs text-amber-800">
-              Not added: {adds.notPlaced.join(", ")}. Write a short note on what you did so we
-              can place {adds.notPlaced.length === 1 ? "it" : "them"} without guessing.
-            </p>
-          )}
-          <div className="flex gap-3">
-            <button type="button" className="btn-primary" onClick={applyAdds}>
-              Add selected
-            </button>
-            <button type="button" className="btn-secondary" onClick={() => setAdds(null)}>
-              Back
-            </button>
           </div>
         </div>
       )}

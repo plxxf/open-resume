@@ -50,6 +50,73 @@ const mentions = (text, kw) => {
   return need.length <= 2 ? hits === need.length : hits >= Math.ceil(need.length * 0.66);
 };
 
+// At least one content word in common, e.g. a line built from the note
+// "emergency drills" that says "Took part in emergency drills".
+const sharesRoot = (text, other) => {
+  const have = new Set(words(text).map((w) => w.slice(0, 5)));
+  return roots(other).some((r) => have.has(r));
+};
+
+const POLISH_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["lines"],
+  properties: {
+    lines: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["keyword", "line"],
+        properties: { keyword: { type: "string" }, line: { type: "string" } },
+      },
+    },
+  },
+};
+
+const POLISH_SYSTEM = `Turn each candidate's note into ONE polished resume bullet.
+- Start with a strong past-tense verb, no first-person pronouns, under about 25 words.
+- Use only what the note says, plus the keyword itself. Never add numbers, tools, employers, results or scale that the note does not give.
+- Work the keyword in naturally if it fits; otherwise keep the note's own words.
+Return one line per keyword, with the keyword copied exactly.`;
+
+/** Where a new bullet for a confirmed keyword goes: its suggested entry, or the first one that exists. */
+const placeFor = (resume, c) => {
+  if (["work", "projects", "education"].includes(c.target) && resume[c.target][c.entry])
+    return { target: c.target, entry: c.entry };
+  if (resume.work.length) return { target: "work", entry: 0 };
+  if (resume.projects.length) return { target: "projects", entry: 0 };
+  return null;
+};
+
+// prettier-ignore
+const BASE_VERBS = ["report", "lead", "conduct", "organize", "organise", "support", "assist", "plan", "manage",
+  "prepare", "coordinate", "review", "train", "inspect", "participate", "join", "help", "handle", "draft",
+  "develop", "create", "build", "run", "write", "update", "monitor", "track", "investigate", "audit", "attend"];
+const IRREGULAR = { lead: "Led", run: "Ran", write: "Wrote", build: "Built", join: "Joined" };
+const pastTense = (w) => {
+  const lower = w.toLowerCase();
+  if (IRREGULAR[lower]) return IRREGULAR[lower];
+  const past = lower.endsWith("e") ? `${lower}d` : `${lower}ed`;
+  return past.charAt(0).toUpperCase() + past.slice(1);
+};
+
+/** Last resort: the note itself, tidied into a bullet that starts with a verb. */
+const tidyNote = (note) => {
+  let t = note
+    .trim()
+    .replace(/\s+/g, " ")
+    .replace(/^(i|we)\s+/i, "")
+    .replace(/\b(my|our)\s+/gi, "")
+    .replace(/[.;,\s]+$/, "");
+  const [first, ...rest] = t.split(" ");
+  const f = first.toLowerCase();
+  if (/ed$/.test(f)) t = first.charAt(0).toUpperCase() + first.slice(1) + (rest.length ? ` ${rest.join(" ")}` : "");
+  else if (BASE_VERBS.includes(f)) t = `${pastTense(f)}${rest.length ? ` ${rest.join(" ")}` : ""}`;
+  else t = `Contributed to ${t.charAt(0).toLowerCase()}${t.slice(1)}`;
+  return t;
+};
+
 const SCHEMA = {
   type: "object",
   additionalProperties: false,
@@ -156,7 +223,8 @@ export const onRequestPost = async ({ request, env }) => {
     .filter((e) => {
       const kw = str(e.keyword, 80).toLowerCase();
       if (!confirmedLower.includes(kw) || seenKeyword.has(kw)) return false;
-      if (!mentions(e.after, kw)) return false;
+      const note = confirmed.find((c) => c.keyword.toLowerCase() === kw)?.detail || "";
+      if (!mentions(e.after, kw) && !(note && sharesRoot(e.after, note))) return false;
       const bullet = Number.isInteger(e.bullet) ? e.bullet : -1;
       e.bullet = e.target === "summary" ? 0 : bullet < 0 ? -1 : bullet;
       e.entry = e.target === "summary" ? 0 : e.entry;
@@ -192,10 +260,54 @@ export const onRequestPost = async ({ request, env }) => {
     })
     .filter((s, i, a) => a.findIndex((x) => x.toLowerCase() === s.toLowerCase()) === i);
 
-  // Anything confirmed but not placed comes back so the page can say so.
-  const placed = new Set([...seenKeyword, ...skills.map((s) => s.toLowerCase())]);
-  const notPlaced = confirmed.filter((c) => !placed.has(c.keyword.toLowerCase())).map((c) => c.keyword);
+  // Everything the user ticked must end up in the resume. For anything the
+  // first pass could not place: polish the user's note into a bullet; if
+  // that fails too, use the note as written; with no note, add to skills.
+  const placed = () => new Set([...seenKeyword, ...skills.map((x) => x.toLowerCase())]);
+  const left = () => confirmed.filter((c) => !placed().has(c.keyword.toLowerCase()));
+
+  const withNote = left().filter((c) => c.detail && placeFor(resume, c));
+  if (withNote.length) {
+    let polished = [];
+    try {
+      const res = await callOpenAI(
+        env,
+        user,
+        POLISH_SYSTEM,
+        JSON.stringify(withNote.map((c) => ({ keyword: c.keyword, note: c.detail }))),
+        "polish_notes",
+        POLISH_SCHEMA
+      );
+      polished = res.lines || [];
+    } catch {
+      // Fall through to the notes as written.
+    }
+    for (const c of withNote) {
+      const kw = c.keyword.toLowerCase();
+      const p = polished.find((x) => str(x.keyword, 80).toLowerCase() === kw);
+      let line = p ? str(p.line, 320) : "";
+      const ok =
+        line &&
+        !numbersIn(line).some((n) => !known.has(n)) &&
+        (sharesRoot(line, c.detail) || mentions(line, c.keyword));
+      if (!ok) line = tidyNote(c.detail);
+      const { target, entry } = placeFor(resume, c);
+      edits.push({
+        keyword: c.keyword,
+        target,
+        entry,
+        bullet: -1,
+        before: "",
+        after: line,
+        why: "Added from your note.",
+      });
+      seenKeyword.add(kw);
+    }
+  }
+  for (const c of left()) {
+    if (!lowerResume.includes(c.keyword.toLowerCase())) skills.push(c.keyword);
+  }
 
   await addUsage(env, user.sub, used, "add");
-  return json({ edits, skills, notPlaced });
+  return json({ edits, skills, notPlaced: left().map((c) => c.keyword).filter((k) => !skills.includes(k)) });
 };
