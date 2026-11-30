@@ -7,12 +7,27 @@ export interface TailorEdit {
   before: string;
   after: string;
   why: string;
+  /** Set on edits that add a confirmed keyword. */
+  keyword?: string;
+}
+export interface MissingKeyword {
+  keyword: string;
+  ask: string;
+  note: string;
+  target: "summary" | "work" | "projects" | "education" | "skills";
+  entry: number;
 }
 export interface TailorResult {
   edits: TailorEdit[];
   skills: string[];
-  missing: { keyword: string; note: string }[];
+  missing: MissingKeyword[];
   left: number;
+}
+export interface AddResult {
+  edits: TailorEdit[];
+  /** Keywords to append to the skills list. */
+  skills: string[];
+  notPlaced: string[];
 }
 export interface TailorUser {
   email: string;
@@ -91,11 +106,36 @@ export const tailor = (jd: string, resume: Resume) =>
     body: JSON.stringify({ jd, resume: toCompact(resume) }),
   });
 
-/** Returns a new resume with the chosen edits applied. */
+export const addKeywords = (
+  jd: string,
+  resume: Resume,
+  confirmed: { keyword: string; detail: string; target: string; entry: number }[]
+) =>
+  call<AddResult>("/api/add", {
+    method: "POST",
+    body: JSON.stringify({ jd, resume: toCompact(resume), confirmed }),
+  });
+
+/** Appends skills to the last non-empty skills line. */
+const appendSkills = (lines: string[], add: string[]) => {
+  const out = [...lines];
+  let i = out.length - 1;
+  while (i >= 0 && !out[i].trim()) i--;
+  if (i < 0) return [add.join(", ")];
+  const line = out[i].trim();
+  out[i] = /[:：]$/.test(line) ? `${line} ${add.join(", ")}` : `${line}, ${add.join(", ")}`;
+  return out;
+};
+
+/**
+ * Returns a new resume with the chosen edits applied. bullet = -1 adds a new
+ * bullet at the end of that entry.
+ */
 export const applyEdits = (
   resume: Resume,
   edits: TailorEdit[],
-  skills: string[] | null
+  skills: string[] | null,
+  addSkills: string[] = []
 ): Resume => {
   const next: Resume = structuredClone(resume);
   for (const e of edits) {
@@ -111,10 +151,19 @@ export const applyEdits = (
         : e.target === "projects"
         ? next.projects[e.entry]?.descriptions
         : next.educations[e.entry]?.descriptions;
+    if (!lines) continue;
+    if (e.bullet < 0) {
+      // New bullet: reuse a trailing empty line if the entry has one.
+      const last = lines.length - 1;
+      if (last >= 0 && !lines[last].trim()) lines[last] = e.after;
+      else lines.push(e.after);
+      continue;
+    }
     // Only replace a line that still says what the AI saw.
-    if (lines && lines[e.bullet] === e.before) lines[e.bullet] = e.after;
+    if (lines[e.bullet] === e.before) lines[e.bullet] = e.after;
   }
   if (skills && skills.length) next.skills.descriptions = skills;
+  if (addSkills.length) next.skills.descriptions = appendSkills(next.skills.descriptions, addSkills);
   return next;
 };
 

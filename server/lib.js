@@ -141,21 +141,22 @@ export const limits = (env) => ({
   site: Math.max(0, parseInt(env.SITE_DAILY_CAP || "300", 10) || 0),
 });
 
-export const usage = async (env, sub) => {
+// kind "use" = tailoring runs; "add" = adding confirmed keywords (counted apart).
+export const usage = async (env, sub, kind = "use") => {
   const day = today();
   const [mine, all] = await Promise.all([
-    env.AIRESUME_KV.get(`use:${day}:${sub}`),
-    env.AIRESUME_KV.get(`use:${day}:_all`),
+    env.AIRESUME_KV.get(`${kind}:${day}:${sub}`),
+    env.AIRESUME_KV.get(`${kind}:${day}:_all`),
   ]);
   return { mine: parseInt(mine || "0", 10), all: parseInt(all || "0", 10) };
 };
 
-export const addUsage = async (env, sub, used) => {
+export const addUsage = async (env, sub, used, kind = "use") => {
   const day = today();
   const opts = { expirationTtl: 60 * 60 * 48 };
   await Promise.all([
-    env.AIRESUME_KV.put(`use:${day}:${sub}`, String(used.mine + 1), opts),
-    env.AIRESUME_KV.put(`use:${day}:_all`, String(used.all + 1), opts),
+    env.AIRESUME_KV.put(`${kind}:${day}:${sub}`, String(used.mine + 1), opts),
+    env.AIRESUME_KV.put(`${kind}:${day}:_all`, String(used.all + 1), opts),
   ]);
 };
 

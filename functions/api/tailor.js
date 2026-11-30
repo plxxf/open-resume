@@ -8,47 +8,20 @@ import {
   addUsage,
   missingConfig,
 } from "../../server/lib.js";
+import {
+  MAX_JD,
+  MAX_LINE,
+  str,
+  cleanResume,
+  hasContent,
+  numbersIn,
+  beforeOf,
+  callOpenAI,
+} from "../../server/resume.js";
 
 // Rewrites resume wording for one job description with the OpenAI API.
 // Rules: only facts already in the resume, every change is returned as a
 // suggestion the user accepts or rejects in the editor.
-
-const MAX_JD = 12000;
-const MAX_FIELD = 400;
-const MAX_LINE = 600;
-const MAX_ENTRIES = 12;
-const MAX_LINES = 12;
-
-const str = (v, max = MAX_FIELD) => (typeof v === "string" ? v.trim().slice(0, max) : "");
-const lines = (v) =>
-  Array.isArray(v) ? v.map((l) => str(l, MAX_LINE)).filter(Boolean).slice(0, MAX_LINES) : [];
-// Bullets keep their positions (empty lines included) so edit indexes match the editor.
-const bullets = (v) =>
-  Array.isArray(v) ? v.slice(0, MAX_LINES).map((l) => str(l, MAX_LINE)) : [];
-const list = (v, map) =>
-  Array.isArray(v) ? v.filter((x) => x && typeof x === "object").slice(0, MAX_ENTRIES).map(map) : [];
-
-const cleanResume = (r = {}) => ({
-  summary: str(r.summary, 1500),
-  work: list(r.work, (w) => ({
-    title: str(w.title),
-    company: str(w.company),
-    date: str(w.date, 60),
-    bullets: bullets(w.bullets),
-  })),
-  projects: list(r.projects, (p) => ({
-    name: str(p.name),
-    date: str(p.date, 60),
-    bullets: bullets(p.bullets),
-  })),
-  education: list(r.education, (e) => ({
-    school: str(e.school),
-    degree: str(e.degree),
-    bullets: bullets(e.bullets),
-  })),
-  custom: bullets(r.custom),
-  skills: lines(r.skills),
-});
 
 const SCHEMA = {
   type: "object",
@@ -76,8 +49,14 @@ const SCHEMA = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["keyword", "note"],
-        properties: { keyword: { type: "string" }, note: { type: "string" } },
+        required: ["keyword", "ask", "note", "target", "entry"],
+        properties: {
+          keyword: { type: "string" },
+          ask: { type: "string" },
+          note: { type: "string" },
+          target: { type: "string", enum: ["summary", "work", "projects", "education", "skills"] },
+          entry: { type: "integer" },
+        },
       },
     },
   },
@@ -95,10 +74,13 @@ Targets and indexes:
 - "work", "projects", "education": entry = index of the entry, bullet = index of the bullet in that entry.
 - "custom": entry 0, bullet = index of the line.
 "skills": the same skill lines in a better order for this job, with the items inside each line reordered so job-relevant ones come first. Do not add, drop or rename items. Return [] if the order is already good.
-"missing": important keywords from the job description that the resume does not show. For each, a short note telling the candidate to add it only if it is true for them and where it could go. Never put these into edits.
+"missing": up to 8 important skills, duties or experiences from the job description that the resume does not show, most important first. Never put these into edits. For each:
+- "keyword": the job's own term, short (e.g. "incident investigation").
+- "ask": one plain yes/no question to the candidate, e.g. "Have you investigated or reported a workplace incident?"
+- "note": an example of what counts, in a few words (e.g. "near-miss reports, root-cause analysis, accident reports").
+- "target" and "entry": where it would fit best in this resume: the work/projects/education entry index it most likely belongs to, or "skills" (entry 0) for a tool or certification, or "summary" (entry 0).
 "why": one short sentence explaining the change in terms of the job.`;
 
-const numbersIn = (s) => (s.match(/\d+(?:[.,]\d+)*%?/g) || []).map((n) => n.replace(/,/g, ""));
 const items = (line) =>
   line
     .split(/[,;:]/)
@@ -106,13 +88,6 @@ const items = (line) =>
     .filter(Boolean)
     .sort()
     .join("|");
-
-const beforeOf = (r, e) => {
-  if (e.target === "summary") return r.summary;
-  if (e.target === "custom") return r.custom[e.bullet];
-  const entry = r[e.target][e.entry];
-  return entry ? entry.bullets[e.bullet] : undefined;
-};
 
 export const onRequestPost = async ({ request, env }) => {
   if (!sameOrigin(request)) return error("forbidden", "Bad origin.", 403);
@@ -138,41 +113,20 @@ export const onRequestPost = async ({ request, env }) => {
   const jd = str(body.jd, MAX_JD);
   const resume = cleanResume(body.resume);
   if (jd.length < 80) return error("bad_request", "Paste the full job description first.", 400);
-  const hasText = resume.summary || resume.work.length || resume.projects.length || resume.education.length;
-  if (!hasText) return error("bad_request", "Add your resume content first.", 400);
+  if (!hasContent(resume)) return error("bad_request", "Add your resume content first.", 400);
 
-  const res = await fetch("https://api.openai.com/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${env.OPENAI_API_KEY}`,
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({
-      model: env.OPENAI_MODEL || "gpt-4.1-mini",
-      messages: [
-        { role: "system", content: SYSTEM },
-        {
-          role: "user",
-          content: `JOB DESCRIPTION:\n${jd}\n\nRESUME (JSON):\n${JSON.stringify(resume)}`,
-        },
-      ],
-      response_format: {
-        type: "json_schema",
-        json_schema: { name: "tailor", strict: true, schema: SCHEMA },
-      },
-      user: user.sub,
-    }),
-  });
-  if (!res.ok) {
-    console.log("openai error", res.status, (await res.text()).slice(0, 500));
-    return error("upstream_error", "The AI service is busy. Nothing was used; please try again.", 502);
-  }
   let out;
   try {
-    const data = await res.json();
-    out = JSON.parse(data.choices[0].message.content);
+    out = await callOpenAI(
+      env,
+      user,
+      SYSTEM,
+      `JOB DESCRIPTION:\n${jd}\n\nRESUME (JSON):\n${JSON.stringify(resume)}`,
+      "tailor",
+      SCHEMA
+    );
   } catch {
-    return error("upstream_error", "The AI reply could not be read. Nothing was used; please try again.", 502);
+    return error("upstream_error", "The AI service is busy. Nothing was used; please try again.", 502);
   }
 
   // Guard rails: drop anything that points nowhere, adds numbers, or balloons.
@@ -207,10 +161,25 @@ export const onRequestPost = async ({ request, env }) => {
     skills.map(items).sort().join("#") === resume.skills.map(items).sort().join("#");
   if (!sameSkills || skills.join("\n") === resume.skills.join("\n")) skills = [];
 
+  const targets = ["summary", "work", "projects", "education", "skills"];
   const missing = (out.missing || [])
-    .slice(0, 15)
-    .map((m) => ({ keyword: str(m.keyword, 80), note: str(m.note, 240) }))
-    .filter((m) => m.keyword);
+    .slice(0, 8)
+    .map((m) => {
+      let target = targets.includes(m.target) ? m.target : "skills";
+      let entry = Number.isInteger(m.entry) ? m.entry : 0;
+      if (["work", "projects", "education"].includes(target) && !resume[target][entry]) {
+        target = resume.work.length ? "work" : "skills";
+        entry = 0;
+      }
+      return {
+        keyword: str(m.keyword, 80),
+        ask: str(m.ask, 200),
+        note: str(m.note, 240),
+        target,
+        entry,
+      };
+    })
+    .filter((m) => m.keyword && !lowerText.includes(m.keyword.toLowerCase()));
 
   await addUsage(env, user.sub, used);
   return json({ edits, skills, missing, left: Math.max(0, perUser - used.mine - 1) });
