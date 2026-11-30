@@ -32,6 +32,8 @@ export const onRequestPost = async ({ request, env }) => {
     "line_items[0][price_data][currency]": "usd",
     "line_items[0][price_data][unit_amount]": plan.amount,
     "line_items[0][price_data][product_data][name]": `airesume ${plan.name}`,
+    // Stripe Managed Payments needs a product tax code: SaaS, personal use.
+    "line_items[0][price_data][product_data][tax_code]": "txcd_10103000",
     success_url: `${origin}${back}${back.includes("?") ? "&" : "?"}checkout={CHECKOUT_SESSION_ID}`,
     cancel_url: `${origin}/pricing`,
     allow_promotion_codes: "true",
