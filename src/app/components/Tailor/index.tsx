@@ -297,7 +297,9 @@ export const TailorPanel = () => {
   const runRef = useRef(run);
   runRef.current = run;
 
-  if (!auth.loaded) return null;
+  // Keep the space while sign-in status loads, so the page does not jump.
+  if (!auth.loaded)
+    return <section aria-hidden="true" className="h-[220px] animate-pulse rounded-md border border-blue-100 bg-white shadow" />;
 
   return (
     <section
