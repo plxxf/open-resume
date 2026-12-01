@@ -66,6 +66,7 @@ export const callOpenAI = async (env, user, system, content, name, schema) => {
         { role: "user", content },
       ],
       response_format: { type: "json_schema", json_schema: { name, strict: true, schema } },
+      max_completion_tokens: 4000,
       user: user.sub,
     }),
   });

@@ -33,6 +33,7 @@ export const settings = (env) => ({
   fairUse: num(env.FAIR_USE_PER_DAY, 30),
   lifetimeSeats: num(env.LIFETIME_SEATS, 200),
   siteFreeCap: num(env.SITE_DAILY_CAP, 300),
+  siteAddCap: num(env.SITE_ADD_CAP, 600),
 });
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -117,6 +118,45 @@ export const getAccess = async (env, user, passToken) => {
   }
   return { kind: "none", canRun: false, canExport: false, runsLeft: 0 };
 };
+
+/** Gives back a run that was counted but produced nothing (the AI call failed). */
+export const refundRun = async (env, user, passToken, access) => {
+  if (access.kind === "admin") return;
+  const down = async (key, opts) => {
+    const n = await kvInt(env, key);
+    if (n > 0) await env.AIRESUME_KV.put(key, String(n - 1), opts);
+  };
+  if (access.kind === "plan" || access.prelaunch) {
+    await down(`use:${today()}:${user.sub}`, { expirationTtl: 60 * 60 * 48 });
+    return;
+  }
+  if (access.kind === "pass") {
+    const pass = await getPass(env, passToken);
+    if (pass) {
+      pass.runs += 1;
+      await env.AIRESUME_KV.put(`pass:${passToken}`, JSON.stringify(pass), {
+        expiration: Math.floor(pass.until / 1000) + 30 * 86400,
+      });
+    }
+    return;
+  }
+  if (access.kind === "free") {
+    await down(`free:${user.sub}`);
+    await down(`free:${today()}:_all`, { expirationTtl: 60 * 60 * 48 });
+  }
+};
+
+/**
+ * One AI request at a time per account or pass. Stops a script from firing many
+ * requests at once before the run counter catches up. Returns false if busy.
+ */
+export const takeRunLock = async (env, sub) => {
+  const key = `lock:${sub}`;
+  if (await env.AIRESUME_KV.get(key)) return false;
+  await env.AIRESUME_KV.put(key, "1", { expirationTtl: 120 });
+  return true;
+};
+export const dropRunLock = (env, sub) => env.AIRESUME_KV.delete(`lock:${sub}`);
 
 /** Counts one AI tailoring run against whatever allowed it. */
 export const consumeRun = async (env, user, passToken, access) => {

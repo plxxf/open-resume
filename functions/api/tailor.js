@@ -23,6 +23,9 @@ import {
   settings as planSettings,
   freeRunsToday,
   passFrom,
+  refundRun,
+  takeRunLock,
+  dropRunLock,
 } from "../../server/billing.js";
 
 // Rewrites resume wording for one job description with the OpenAI API.
@@ -351,12 +354,25 @@ export const onRequestPost = async ({ request, env }) => {
     pages ? `\n\nThe resume is currently ${pages} page${pages === 1 ? "" : "s"} long.` : ""
   }`;
   const jobs = sectionJobs(resume);
-  const [main, ...parts] = await Promise.allSettled([
-    callOpenAI(env, caller, SYSTEM, prompt, "tailor", SCHEMA),
-    ...jobs.map(([target, entries]) => rewriteSection(env, caller, jd, resume, target, entries)),
-  ]);
-  if (main.status !== "fulfilled")
+
+  // Count the run before calling the AI, so parallel requests can't slip past
+  // the limit; give it back if the AI call fails.
+  if (!(await takeRunLock(env, caller.sub)))
+    return error("busy", "A rewrite is already running. Please wait for it to finish.", 429);
+  await consumeRun(env, user, passToken, access);
+  let main, parts;
+  try {
+    [main, ...parts] = await Promise.allSettled([
+      callOpenAI(env, caller, SYSTEM, prompt, "tailor", SCHEMA),
+      ...jobs.map(([target, entries]) => rewriteSection(env, caller, jd, resume, target, entries)),
+    ]);
+  } finally {
+    await dropRunLock(env, caller.sub);
+  }
+  if (main.status !== "fulfilled") {
+    await refundRun(env, user, passToken, access);
     return error("upstream_error", "The AI service is busy. Nothing was used; please try again.", 500);
+  }
   const out = main.value;
   // A section part that failed just adds nothing; the rest still comes back.
   out.edits = [
@@ -421,7 +437,6 @@ export const onRequestPost = async ({ request, env }) => {
 
   const remove = guardRemovals(resume, out.remove, seen);
 
-  await consumeRun(env, user, passToken, access);
   const after = await getAccess(env, user, passToken);
   return json({ edits, skills, missing, remove, access: publicAccess(after) });
 };

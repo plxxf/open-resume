@@ -17,7 +17,7 @@ import {
   beforeOf,
   callOpenAI,
 } from "../../server/resume.js";
-import { getAccess, passFrom } from "../../server/billing.js";
+import { getAccess, passFrom, settings, takeRunLock, dropRunLock } from "../../server/billing.js";
 
 // Adds job keywords the user has confirmed are true for them. The model may
 // only use the resume's own facts plus what the user typed for each keyword.
@@ -170,8 +170,11 @@ export const onRequestPost = async ({ request, env }) => {
     return error("login_required", "Sign in with Google to use AI tailoring.", 401);
   const caller = user || { sub: `pass:${passToken.slice(0, 16)}` };
   const used = await usage(env, caller.sub, "add");
-  if (access.kind !== "admin" && used.mine >= 20)
+  const perDay = access.kind === "free" ? 6 : 20;
+  if (access.kind !== "admin" && used.mine >= perDay)
     return error("add_limit", "You have added keywords many times today. Try again tomorrow.", 429);
+  if (access.kind !== "admin" && used.all >= settings(env).siteAddCap)
+    return error("busy", "The AI is busy today. Please try again tomorrow.", 429);
 
   let body;
   try {
@@ -194,6 +197,18 @@ export const onRequestPost = async ({ request, env }) => {
     .filter((c) => c.keyword);
   if (!confirmed.length) return error("bad_request", "Tick at least one keyword first.", 400);
 
+  // Count it before calling the AI, one request at a time per account or pass.
+  if (!(await takeRunLock(env, `add:${caller.sub}`)))
+    return error("busy", "Still working on your last request. Please wait.", 429);
+  await addUsage(env, caller.sub, used, "add");
+  try {
+    return await addKeywords(env, caller, jd, resume, confirmed);
+  } finally {
+    await dropRunLock(env, `add:${caller.sub}`);
+  }
+};
+
+const addKeywords = async (env, caller, jd, resume, confirmed) => {
   let out;
   try {
     out = await callOpenAI(
@@ -209,7 +224,7 @@ export const onRequestPost = async ({ request, env }) => {
       SCHEMA
     );
   } catch {
-    return error("upstream_error", "The AI service is busy. Nothing was used; please try again.", 500);
+    return error("upstream_error", "The AI service is busy. Please try again.", 500);
   }
 
   // Guard rails: numbers may only come from the resume or the user's notes;
@@ -309,6 +324,5 @@ export const onRequestPost = async ({ request, env }) => {
     if (!lowerResume.includes(c.keyword.toLowerCase())) skills.push(c.keyword);
   }
 
-  await addUsage(env, caller.sub, used, "add");
   return json({ edits, skills, notPlaced: left().map((c) => c.keyword).filter((k) => !skills.includes(k)) });
 };
