@@ -88,11 +88,20 @@ export const AtsScore = ({
               </span>
             ))}
           </div>
-          <p className="mt-2 text-xs text-gray-500">
-            AI never adds a skill you have not confirmed, so the score stops where your real
-            experience ends. If you have done one of these, tick it in &quot;Have you done any of
-            these?&quot; or add it in the form below.
-          </p>
+          {before ? (
+            <p className="mt-3 rounded-md border border-amber-200 bg-amber-50 p-2.5 text-xs leading-relaxed text-amber-900">
+              <b className="block text-sm">Why the score may not reach 100</b>
+              airesume never invents experience. If this job asks for skills or tools you have not
+              used, those keywords stay missing, so the score has a ceiling for this role. That is
+              the honest result. If you have done one of these, tick it in &quot;Have you done any
+              of these?&quot; or add it in the form below.
+            </p>
+          ) : (
+            <p className="mt-2 text-xs text-gray-500">
+              AI never adds a skill you have not confirmed, so the score stops where your real
+              experience ends.
+            </p>
+          )}
         </div>
       )}
     </div>
