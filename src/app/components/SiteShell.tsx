@@ -43,6 +43,9 @@ export const SiteNav = () => {
           className={open ? "nav-links open" : "nav-links"}
           aria-label="Main"
         >
+          <a href={`${MAIN_SITE}/`} title="Back to airesume.blog">
+            Home
+          </a>
           {APP_LINKS.map(([href, label]) => (
             <Link
               key={href}
