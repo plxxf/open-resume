@@ -8,9 +8,7 @@ import {
   setAccess,
   useAuth,
 } from "components/Auth/auth";
-import { rememberOriginal, showOriginal, useCompare } from "components/Tailor/compare";
-import { selectSettings } from "lib/redux/settingsSlice";
-import { downloadWord } from "lib/export-word";
+import { rememberOriginal, showOriginal } from "components/Tailor/compare";
 import { useAppDispatch, useAppSelector } from "lib/redux/hooks";
 import { selectResume, setResume } from "lib/redux/resumeSlice";
 import type { Resume } from "lib/redux/types";
@@ -102,7 +100,6 @@ export const TailorPanel = () => {
   const resume = useAppSelector(selectResume);
 
   const auth = useAuth();
-  const compare = useCompare();
   const { user, access } = auth;
   const [jd, setJd] = useState("");
   const [busy, setBusy] = useState(false);
@@ -249,35 +246,6 @@ export const TailorPanel = () => {
   const reviewing = Boolean(
     result && (result.edits.length > 0 || result.skills.length > 0 || result.remove.length > 0)
   );
-
-  const showPreview = () => {
-    const el = document.getElementById("resume-preview");
-    if (!el) return;
-    el.scrollIntoView({ behavior: "smooth", block: "start" });
-    el.classList.add("ring-4", "ring-blue-300");
-    window.setTimeout(() => el.classList.remove("ring-4", "ring-blue-300"), 1500);
-  };
-  const settings = useAppSelector(selectSettings);
-  // A resume changed by AI needs a plan (or pass) to export.
-  const exportLocked = auth.aiEdited && !access.canExport;
-  const lockedMessage = () =>
-    setMessage({
-      text: "Downloading a resume tailored with AI needs a plan or a one-resume pass. Your edits are kept.",
-      bad: true,
-      upgrade: true,
-    });
-  const downloadWordFile = () => {
-    if (exportLocked) return lockedMessage();
-    downloadWord(resume, settings, `${resume.profile.name || "Resume"} - Resume`).catch((e: Error) =>
-      setMessage({ text: e.message || "The Word file could not be created.", bad: true })
-    );
-  };
-  const downloadResume = () => {
-    if (exportLocked) return lockedMessage();
-    const link = document.getElementById("resume-download") as HTMLAnchorElement | null;
-    if (link && link.href) link.click();
-    else setMessage({ text: "The PDF is still being prepared. Try again in a moment.", bad: true });
-  };
 
   const runAdd = () => {
     if (!ticked.length) return;
@@ -430,46 +398,6 @@ export const TailorPanel = () => {
             <li key={i}>+ {line}</li>
           ))}
         </ul>
-      )}
-
-      {undo && !reviewing && (
-        <div className="flex flex-col gap-3 rounded-md border border-blue-200 bg-blue-50 p-4">
-          <div>
-            <p className="text-sm font-semibold text-gray-900">
-              {missing.length
-                ? "Next: add anything else you have done, or check and download"
-                : "Next: check your resume and download it"}
-            </p>
-            <p className="mt-1 text-xs text-gray-700">
-              Read the new lines in the preview. To change a word, edit it in the form
-              below; the preview updates as you type.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-3">
-            <button type="button" className="btn-primary" onClick={downloadResume}>
-              Download PDF
-            </button>
-            <button type="button" className="btn-secondary" onClick={downloadWordFile}>
-              Download Word
-            </button>
-            <button type="button" className="btn-secondary" onClick={showPreview}>
-              Check the preview
-            </button>
-            {compare.original && (
-              <button
-                type="button"
-                className="btn-secondary"
-                aria-pressed={compare.showing}
-                onClick={() => {
-                  showOriginal(!compare.showing);
-                  showPreview();
-                }}
-              >
-                {compare.showing ? "Back to new version" : "Compare with before"}
-              </button>
-            )}
-          </div>
-        </div>
       )}
 
       {result && reviewing && (
