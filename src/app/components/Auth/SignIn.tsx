@@ -14,10 +14,33 @@ import {
 export const GoogleButton = ({ width = 280 }: { width?: number }) => {
   const ref = useRef<HTMLDivElement>(null);
   const { googleClientId } = useAuth();
+  const [stuck, setStuck] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    if (ref.current && googleClientId) renderGoogleButton(ref.current, width);
-  }, [googleClientId, width]);
-  return <div ref={ref} className="min-h-[44px]" />;
+    if (!ref.current || !googleClientId) return;
+    setStuck(false);
+    renderGoogleButton(ref.current, width);
+    // If Google's button has not appeared after a few seconds, offer a retry.
+    const t = window.setTimeout(() => {
+      if (ref.current && !ref.current.querySelector("iframe")) setStuck(true);
+    }, 6000);
+    return () => window.clearTimeout(t);
+  }, [googleClientId, width, attempt]);
+  return (
+    <div className="flex flex-col items-center">
+      <div ref={ref} className="min-h-[44px]" />
+      {(!googleClientId || stuck) && (
+        <p className="mt-2 text-center text-sm text-gray-600">
+          {googleClientId ? "The Google button is slow to load. " : "Loading Google sign-in… "}
+          {googleClientId && (
+            <button type="button" className="font-semibold text-blue-700 underline" onClick={() => setAttempt((n) => n + 1)}>
+              Try again
+            </button>
+          )}
+        </p>
+      )}
+    </div>
+  );
 };
 
 /** Modal sign-in, opened from the top bar or when a signed-out user tries AI. */
