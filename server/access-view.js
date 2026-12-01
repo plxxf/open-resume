@@ -5,6 +5,7 @@ export const publicAccess = (a) => ({
   until: a.until || null, // ms timestamp; null for lifetime
   canRun: a.canRun,
   canExport: a.canExport,
+  watermark: Boolean(a.watermark), // free downloads carry an airesume mark
   runsLeft: a.runsLeft, // free and pass; null = no run limit
   fairUseLeft: a.fairUseLeft ?? null,
 });

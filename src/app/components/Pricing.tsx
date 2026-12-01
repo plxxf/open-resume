@@ -23,37 +23,23 @@ interface Tier {
   badge?: string;
 }
 
-const UNLIMITED = (f: PlanFacts) => `Unlimited AI tailoring (fair use: ${f.fairUse} runs a day)`;
+const UNLIMITED = (f: PlanFacts) => `Unlimited AI rewrites (fair use: ${f.fairUse} a day)`;
 
 // Paid plans from lowest price, then Free last.
 const TIERS: Tier[] = [
   {
     key: "single",
-    name: "One resume",
+    name: "30 resumes",
     price: (f) => `$${f.prices.single}`,
     per: "one-time",
-    blurb: "Tailor one resume and download it. No sign-in.",
+    blurb: "Tailor up to 30 resumes. No sign-in.",
     features: (f) => [
+      `${f.passRuns} AI resume rewrites`,
       "No Google sign-in: pay with your email",
-      `${f.passRuns} AI tailoring runs`,
-      `PDF and Word downloads for ${f.passDays} days`,
-      "Works in this browser; a restore link moves it to another device",
+      "PDF and Word downloads, no watermark",
+      `Valid for ${f.passDays >= 365 ? "1 year" : `${f.passDays} days`}; a restore link moves it to another device`,
     ],
-    cta: "Get one resume",
-  },
-  {
-    key: "sprint",
-    name: "30-day sprint",
-    price: (f) => `$${f.prices.sprint}`,
-    per: "one-time",
-    blurb: "For an active month of applications.",
-    features: (f) => [
-      UNLIMITED(f),
-      "Tailor as many resumes as you like",
-      "PDF and Word downloads",
-      "30 days, no auto-renewal",
-    ],
-    cta: "Start my sprint",
+    cta: "Get 30 resumes",
     badge: "Most popular",
   },
   {
@@ -64,8 +50,8 @@ const TIERS: Tier[] = [
     blurb: "Pay once, use it for every job change.",
     features: (f) => [
       UNLIMITED(f),
-      "Everything in the 30-day sprint, forever",
-      "No time limit",
+      "PDF and Word downloads, no watermark",
+      "No time limit, saved to your Google account",
       `Limited to ${f.lifetimeSeats} seats`,
     ],
     cta: "Get lifetime access",
@@ -75,12 +61,12 @@ const TIERS: Tier[] = [
     name: "Free",
     price: () => "$0",
     per: "",
-    blurb: "See what AI tailoring does for your resume.",
+    blurb: "Try AI tailoring on your own resume.",
     features: (f) => [
-      `${f.freeRuns} AI tailoring ${f.freeRuns === 1 ? "run" : "runs"} with a Google sign-in`,
-      "Edit and preview your tailored resume",
-      "Preview is watermarked; download needs a plan",
-      "ATS check on airesume.blog stays free",
+      `${f.freeRuns} AI rewrites in total with a Google sign-in`,
+      "Downloads carry an airesume watermark",
+      "ATS check on airesume.blog is always free",
+      "No card needed",
     ],
     cta: "Start free",
   },
@@ -88,10 +74,10 @@ const TIERS: Tier[] = [
 
 const FALLBACK: PlanFacts = {
   ready: false,
-  prices: { single: 9.9, sprint: 19.9, lifetime: 199 },
-  freeRuns: 1,
-  passRuns: 3,
-  passDays: 7,
+  prices: { single: 9.9, lifetime: 159 },
+  freeRuns: 3,
+  passRuns: 30,
+  passDays: 365,
   fairUse: 30,
   lifetimeSeats: 200,
   lifetimeLeft: 200,
@@ -154,7 +140,7 @@ export const Pricing = () => {
         </p>
       )}
 
-      <div className="mt-10 grid gap-5 md:grid-cols-2 lg:grid-cols-4">
+      <div className="mx-auto mt-10 grid max-w-5xl gap-5 md:grid-cols-3">
         {TIERS.map((t) => {
           const soldOut = t.key === "lifetime" && facts.lifetimeLeft <= 0;
           const featured = Boolean(t.badge);

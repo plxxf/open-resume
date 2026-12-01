@@ -40,7 +40,11 @@ const has = (s?: string) => Boolean(s && s.trim());
 const lines = (list: string[]) => list.map((l) => l.trim()).filter(Boolean);
 
 /** Builds the .docx file for the resume as it is now. */
-export const makeWordBlob = async (resume: Resume, settings: Settings): Promise<Blob> => {
+export const makeWordBlob = async (
+  resume: Resume,
+  settings: Settings,
+  watermark = false
+): Promise<Blob> => {
   const D = await loadDocx();
   const template = settings.template || "standard";
   const font = template === "classic" ? "Times New Roman" : "Arial";
@@ -234,6 +238,39 @@ export const makeWordBlob = async (resume: Resume, settings: Settings): Promise<
             margin: { top: margin, right: margin, bottom: margin, left: margin },
           },
         },
+        ...(watermark
+          ? {
+              headers: {
+                default: new D.Header({
+                  children: [
+                    new D.Paragraph({
+                      alignment: D.AlignmentType.CENTER,
+                      children: [
+                        new D.TextRun({ text: "airesume.blog · free version", font, size: 16, color: "94A3B8" }),
+                      ],
+                    }),
+                  ],
+                }),
+              },
+              footers: {
+                default: new D.Footer({
+                  children: [
+                    new D.Paragraph({
+                      alignment: D.AlignmentType.CENTER,
+                      children: [
+                        new D.TextRun({
+                          text: "Made with the free version of airesume.blog",
+                          font,
+                          size: 16,
+                          color: "94A3B8",
+                        }),
+                      ],
+                    }),
+                  ],
+                }),
+              },
+            }
+          : {}),
         children: kids,
       },
     ],
@@ -242,8 +279,13 @@ export const makeWordBlob = async (resume: Resume, settings: Settings): Promise<
 };
 
 /** Builds the Word file and starts the download. */
-export const downloadWord = async (resume: Resume, settings: Settings, fileName: string) => {
-  const blob = await makeWordBlob(resume, settings);
+export const downloadWord = async (
+  resume: Resume,
+  settings: Settings,
+  fileName: string,
+  watermark = false
+) => {
+  const blob = await makeWordBlob(resume, settings, watermark);
   const url = URL.createObjectURL(blob);
   const a = window.document.createElement("a");
   a.href = url;

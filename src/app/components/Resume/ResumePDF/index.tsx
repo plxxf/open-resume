@@ -1,5 +1,5 @@
 import type { JSX } from "react";
-import { Page, View, Document } from "@react-pdf/renderer";
+import { Page, View, Text, Document } from "@react-pdf/renderer";
 import { styles, spacing } from "components/Resume/ResumePDF/styles";
 import {
   ResumePDFProfile,
@@ -22,6 +22,47 @@ import { pruneEmpty, sectionHasContent } from "lib/resume-content";
 import { PAGE_MARGIN_PT } from "lib/constants";
 import { SuppressResumePDFErrorMessage } from "components/Resume/ResumePDF/common/SuppressResumePDFErrorMessage";
 
+const MARKS = [0, 1, 2, 3, 4, 5];
+/** Light diagonal "airesume.blog · free" marks and a footer note on every page. */
+const PDFWatermark = () => (
+  <>
+    <View fixed style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}>
+      {MARKS.map((i) => (
+        <Text
+          key={i}
+          style={{
+            position: "absolute",
+            top: 40 + i * 130 + "pt",
+            left: (i % 2 ? 150 : 40) + "pt",
+            fontSize: 30,
+            fontFamily: "Helvetica-Bold",
+            color: "#2563eb",
+            opacity: 0.1,
+            transform: "rotate(-28deg)",
+          }}
+        >
+          airesume.blog · free
+        </Text>
+      ))}
+    </View>
+    <Text
+      fixed
+      style={{
+        position: "absolute",
+        bottom: 12,
+        left: 0,
+        right: 0,
+        textAlign: "center",
+        fontSize: 8,
+        fontFamily: "Helvetica",
+        color: "#64748b",
+      }}
+    >
+      Made with the free version of airesume.blog
+    </Text>
+  </>
+);
+
 /**
  * Note: ResumePDF is supposed to be rendered inside PDFViewer. However,
  * PDFViewer is rendered too slow and has noticeable delay as you enter
@@ -41,10 +82,13 @@ export const ResumePDF = ({
   resume: rawResume,
   settings,
   isPDF = false,
+  watermark = false,
 }: {
   resume: Resume;
   settings: Settings;
   isPDF?: boolean;
+  /** Free downloads of an AI-tailored resume carry an airesume mark. */
+  watermark?: boolean;
 }) => {
   // Empty entries and sections are left out of the printed resume.
   const resume = pruneEmpty(rawResume);
@@ -195,6 +239,7 @@ export const ResumePDF = ({
                 {mainColumn}
               </View>
             )}
+            {watermark && isPDF && <PDFWatermark />}
           </Page>
         </TemplateContext.Provider>
       </Document>

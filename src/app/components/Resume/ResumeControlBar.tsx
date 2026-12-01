@@ -20,8 +20,10 @@ const DownloadMenu = ({ pdfUrl, fileName }: { pdfUrl: string | null; fileName: s
   const resume = useAppSelector(selectResume);
   const settings = useAppSelector(selectSettings);
   const { aiEdited, access } = useAuth();
-  // A resume changed by AI needs a plan or a one-resume pass to download.
+  // A resume changed by AI needs an account or a pass to download;
+  // free accounts get it with an airesume mark.
   const locked = aiEdited && !access.canExport;
+  const marked = aiEdited && access.watermark && !locked;
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -44,7 +46,7 @@ const DownloadMenu = ({ pdfUrl, fileName }: { pdfUrl: string | null; fileName: s
   const word = () => {
     setBusy(true);
     setError("");
-    downloadWord(resume, settings, fileName)
+    downloadWord(resume, settings, fileName, marked)
       .then(() => setOpen(false))
       .catch((e: Error) => setError(e.message || "The Word file could not be created."))
       .finally(() => setBusy(false));
@@ -79,8 +81,8 @@ const DownloadMenu = ({ pdfUrl, fileName }: { pdfUrl: string | null; fileName: s
         >
           <p className="font-semibold text-gray-900">Unlock your tailored resume</p>
           <p className="mt-1 text-gray-600">
-            Downloading a resume tailored with AI needs a plan or a one-resume pass
-            (from $9.9). Your edits stay here.
+            Sign in with Google to download it free (with a watermark), or get 30
+            resumes for $9.9 with no watermark. Your edits stay here.
           </p>
           <a href="/pricing" className="btn-primary mt-3 inline-block">
             See plans
@@ -112,6 +114,11 @@ const DownloadMenu = ({ pdfUrl, fileName }: { pdfUrl: string | null; fileName: s
             <span className="font-medium text-gray-900">{busy ? "Preparing Word…" : "Word (.docx)"}</span>
             <span className="text-xs text-gray-500">Editable; layout may shift a little</span>
           </button>
+          {marked && (
+            <a href="/pricing" className="block px-3 pb-1 pt-1 text-xs text-blue-700 underline">
+              Free version: files carry an airesume watermark. Remove it from $9.9
+            </a>
+          )}
           {error && <p className="px-3 pb-1 pt-1 text-xs text-red-600">{error}</p>}
         </div>
       )}

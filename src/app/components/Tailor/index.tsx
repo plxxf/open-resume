@@ -80,7 +80,7 @@ const runNote = (a: Access, freeRuns: number) => {
   if (a.kind === "free")
     return a.runsLeft
       ? `${a.runsLeft} free AI ${a.runsLeft === 1 ? "run" : "runs"} left`
-      : "Free AI run used";
+      : "Free AI runs used";
   if (a.kind === "pass") return `${a.runsLeft} AI ${a.runsLeft === 1 ? "run" : "runs"} left on your pass`;
   if (a.kind === "plan" && a.fairUseLeft !== null && a.fairUseLeft < 5)
     return `${a.fairUseLeft} AI runs left today`;
@@ -154,7 +154,7 @@ export const TailorPanel = () => {
   const run = () => {
     const now = getAuthState().access;
     if (now.kind === "none") {
-      // Sign in (or buy a one-resume pass), then carry on with this run.
+      // Sign in (or buy a 30-resume pass), then carry on with this run.
       openSignIn("Sign in to tailor your resume to this job.", () => runRef.current());
       return;
     }
@@ -322,7 +322,7 @@ export const TailorPanel = () => {
           {auth.purchase.restoreUrl ? (
             <>
               <p className="mt-1">
-                Your one-resume pass is active in this browser. To use it on another device,
+                Your 30-resume pass is active in this browser. To use it on another device,
                 open this link there (keep it private):
               </p>
               <input

@@ -124,7 +124,7 @@ export const SignInDialog = () => {
                 });
               }}
             >
-              {buying ? "Opening checkout…" : "Get one resume for $9.9, no sign-in"}
+              {buying ? "Opening checkout…" : "Get 30 AI rewrites for $9.9, no sign-in"}
             </button>
             <p className="mt-1 text-xs text-gray-500">
               Pay with your email. <a className="underline" href="/pricing">See all plans</a>
@@ -150,11 +150,11 @@ export const planLabel = (a: ReturnType<typeof useAuth>["access"]) => {
   if (a.kind === "plan" && a.plan === "lifetime") return "Lifetime plan";
   if (a.kind === "plan" && a.until) return `${PLAN_NAMES[a.plan || ""] || "Plan"} until ${dateText(a.until)}`;
   if (a.kind === "pass")
-    return `One-resume pass: ${a.runsLeft} AI ${a.runsLeft === 1 ? "run" : "runs"} left${
-      a.until ? `, downloads until ${dateText(a.until)}` : ""
+    return `30-resume pass: ${a.runsLeft} AI ${a.runsLeft === 1 ? "run" : "runs"} left${
+      a.until ? `, valid until ${dateText(a.until)}` : ""
     }`;
   if (a.kind === "free")
-    return `Free: ${a.runsLeft} AI ${a.runsLeft === 1 ? "run" : "runs"} left`;
+    return `Free: ${a.runsLeft} AI ${a.runsLeft === 1 ? "run" : "runs"} left (downloads watermarked)`;
   return "";
 };
 

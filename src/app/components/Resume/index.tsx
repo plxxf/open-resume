@@ -19,14 +19,14 @@ import { NonEnglishFontsCSSLazyLoader } from "components/fonts/NonEnglishFontsCS
 import { showOriginal, useCompare } from "components/Tailor/compare";
 import { useAuth } from "components/Auth/auth";
 
-/** Diagonal "airesume preview" marks over the preview of a locked resume. */
-const Watermark = () => (
+/** Diagonal marks over the preview: "airesume preview" when locked, "airesume.blog · free" for free downloads. */
+const Watermark = ({ text = "airesume preview" }: { text?: string }) => (
   <div
     aria-hidden="true"
     className="pointer-events-none absolute inset-0 z-10 overflow-hidden"
     style={{
       backgroundImage:
-        "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='320' height='220'><text x='20' y='140' transform='rotate(-28 160 110)' font-family='Arial' font-size='26' font-weight='700' fill='rgba(37,99,235,0.16)'>airesume preview</text></svg>\")",
+        `url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='320' height='220'><text x='20' y='140' transform='rotate(-28 160 110)' font-family='Arial' font-size='26' font-weight='700' fill='rgba(37,99,235,0.16)'>${text}</text></svg>")`,
       backgroundRepeat: "repeat",
     }}
   />
@@ -55,6 +55,8 @@ export const Resume = () => {
   const compare = useCompare();
   const { aiEdited, access } = useAuth();
   const locked = aiEdited && !access.canExport;
+  // Free accounts can download AI-tailored resumes, with an airesume mark.
+  const marked = aiEdited && access.watermark && !locked;
   // The preview can show the resume before AI changes; downloads never do.
   const shown = compare.showing && compare.original ? compare.original : resume;
   // Editing while viewing "Before" switches back, so the preview matches the form.
@@ -62,8 +64,8 @@ export const Resume = () => {
     showOriginal(false);
   }, [resume]);
   const document = useMemo(
-    () => <ResumePDF resume={resume} settings={settings} isPDF={true} />,
-    [resume, settings]
+    () => <ResumePDF resume={resume} settings={settings} isPDF={true} watermark={marked} />,
+    [resume, settings, marked]
   );
 
   useRegisterReactPDFFont();
@@ -77,6 +79,15 @@ export const Resume = () => {
         <div className="relative">
           {compare.showing && compare.original && <BeforeBanner />}
           {locked && <Watermark />}
+          {marked && <Watermark text="airesume.blog · free" />}
+          {marked && (
+            <a
+              href="/pricing"
+              className="absolute bottom-[calc(var(--resume-control-bar-height)+12px)] left-1/2 z-20 -translate-x-1/2 whitespace-nowrap rounded-full bg-blue-600 px-4 py-1.5 text-xs font-semibold text-white shadow-lg hover:bg-blue-700"
+            >
+              Free version · Remove watermark
+            </a>
+          )}
           {locked && (
             <a
               href="/pricing"

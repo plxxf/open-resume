@@ -40,6 +40,8 @@ export interface Access {
   until: number | null;
   canRun: boolean;
   canExport: boolean;
+  /** Free accounts download AI-tailored resumes with an airesume mark. */
+  watermark: boolean;
   runsLeft: number | null;
   fairUseLeft: number | null;
 }
@@ -49,11 +51,12 @@ export const NO_ACCESS: Access = {
   until: null,
   canRun: false,
   canExport: false,
+  watermark: false,
   runsLeft: 0,
   fairUseLeft: null,
 };
 
-/** One-resume pass bought without signing in, kept in this browser. */
+/** 30-resume pass bought without signing in, kept in this browser. */
 export const PASS_KEY = "airesume-pass";
 export const readPass = () => {
   try {
@@ -132,7 +135,7 @@ export const getConfig = () =>
   );
 export const getMe = () => call<{ user: TailorUser | null; access: Access }>("/api/me");
 
-export type PlanKey = "single" | "sprint" | "lifetime";
+export type PlanKey = "single" | "lifetime";
 export interface PlanFacts {
   ready: boolean;
   prices: Record<PlanKey, number>;

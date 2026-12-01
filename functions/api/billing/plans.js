@@ -6,7 +6,11 @@ export const onRequestGet = async ({ env }) => {
   const s = settings(env);
   return json({
     ready: Boolean(env.STRIPE_SECRET_KEY && env.AIRESUME_KV),
-    prices: Object.fromEntries(Object.entries(PLANS).map(([k, p]) => [k, p.amount / 100])),
+    prices: Object.fromEntries(
+      Object.entries(PLANS)
+        .filter(([, p]) => !p.retired)
+        .map(([k, p]) => [k, p.amount / 100])
+    ),
     freeRuns: s.freeRuns,
     passRuns: s.passRuns,
     passDays: s.passDays,

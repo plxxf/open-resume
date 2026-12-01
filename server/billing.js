@@ -3,12 +3,13 @@ import { notifyOwner, paidMessage, refundMessage } from "./notify.js";
 // this runs as-is on Cloudflare Pages Functions.
 //
 // Access rules
-// - Free (signed in): FREE_RUNS AI runs in total per account (default 1).
-//   Resumes changed by AI cannot be exported.
-// - One resume pass ($9.9, no sign-in): a token kept in the browser, with
-//   PASS_RUNS AI runs (default 3) and exports for PASS_DAYS days (default 7).
-// - 30-day sprint, lifetime (signed in): AI runs and exports, with a
-//   fair-use cap of FAIR_USE_PER_DAY runs a day (default 30).
+// - Free (signed in): FREE_RUNS AI runs in total per account (default 3).
+//   Resumes changed by AI can be downloaded, with an airesume watermark.
+// - 30-resume pass ($9.9, no sign-in): a token kept in the browser, with
+//   PASS_RUNS AI runs (default 30), valid for PASS_DAYS days (default 365).
+// - Lifetime (signed in): AI runs and exports, with a fair-use cap of
+//   FAIR_USE_PER_DAY runs a day (default 30).
+// - The 30-day sprint is no longer sold; earlier purchases keep working.
 // - ADMIN_EMAILS: unlimited, for testing.
 
 import { isAdmin } from "./lib.js";
@@ -16,9 +17,9 @@ import { isAdmin } from "./lib.js";
 const DAY = 864e5;
 
 export const PLANS = {
-  single: { name: "One resume", amount: 990, account: false },
-  sprint: { name: "30-day sprint", amount: 1990, account: true, days: 30 },
-  lifetime: { name: "Lifetime", amount: 19900, account: true, days: null },
+  single: { name: "30-resume pass", amount: 990, account: false },
+  sprint: { name: "30-day sprint", amount: 1990, account: true, days: 30, retired: true },
+  lifetime: { name: "Lifetime", amount: 15900, account: true, days: null },
 };
 
 const num = (v, d) => {
@@ -26,9 +27,9 @@ const num = (v, d) => {
   return Number.isFinite(n) && n >= 0 ? n : d;
 };
 export const settings = (env) => ({
-  freeRuns: num(env.FREE_RUNS, 1),
-  passRuns: num(env.PASS_RUNS, 3),
-  passDays: num(env.PASS_DAYS, 7),
+  freeRuns: num(env.FREE_RUNS, 3),
+  passRuns: num(env.PASS_RUNS, 30),
+  passDays: num(env.PASS_DAYS, 365),
   fairUse: num(env.FAIR_USE_PER_DAY, 30),
   lifetimeSeats: num(env.LIFETIME_SEATS, 200),
   siteFreeCap: num(env.SITE_DAILY_CAP, 300),
@@ -108,7 +109,8 @@ export const getAccess = async (env, user, passToken) => {
     return {
       kind: "free",
       canRun: used < s.freeRuns,
-      canExport: false,
+      canExport: true,
+      watermark: true,
       runsLeft: Math.max(0, s.freeRuns - used),
       freeRuns: s.freeRuns,
     };
@@ -157,15 +159,15 @@ export const denyRun = (access, s) => {
   if (access.kind === "plan")
     return ["fair_use", `You have used today's ${s.fairUse} AI runs. Try again tomorrow.`];
   if (access.kind === "pass")
-    return ["pass_used", "This resume pass has no AI runs left. Choose a plan to keep tailoring."];
+    return ["pass_used", "This pass has no AI runs left. Get another pass or choose a plan to keep tailoring."];
   if (access.kind === "free" && access.prelaunch)
     return ["daily_limit", "You have used today's free AI runs. Try again tomorrow."];
   if (access.kind === "free")
     return [
       "free_quota_used",
-      `You have used your free AI ${s.freeRuns === 1 ? "run" : "runs"}. Choose a plan to keep tailoring and to download.`,
+      `You have used your ${s.freeRuns} free AI ${s.freeRuns === 1 ? "run" : "runs"}. Get ${s.passRuns} more for $9.9 with no sign-in, or choose a plan.`,
     ];
-  return ["login_required", "Sign in with Google, or get a one-resume pass, to use AI tailoring."];
+  return ["login_required", "Sign in with Google for free AI runs, or get a 30-resume pass, to use AI tailoring."];
 };
 
 // ---------- Stripe ----------

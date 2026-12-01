@@ -16,7 +16,7 @@ export const onRequestPost = async ({ request, env }) => {
   }
   const key = body && body.plan;
   const plan = PLANS[key];
-  if (!plan) return error("bad_request", "Unknown plan.", 400);
+  if (!plan || plan.retired) return error("bad_request", "This plan is not available.", 400);
 
   const user = await getUser(request, env);
   if (plan.account && !user)
