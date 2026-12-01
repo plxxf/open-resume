@@ -28,7 +28,8 @@ export const onRequestPost = async ({ request, env }) => {
   }
   if (event.type === "charge.refunded") {
     const charge = (event.data && event.data.object) || {};
-    if (charge.refunded) await revokePayment(env, charge.payment_intent);
+    if (charge.refunded)
+      await revokePayment(env, charge.payment_intent, { amount: charge.amount_refunded, currency: charge.currency });
   }
   return json({ received: true });
 };

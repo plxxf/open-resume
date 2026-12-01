@@ -1,3 +1,4 @@
+import { notifyOwner, paidMessage, refundMessage } from "./notify.js";
 // Plans, access and Stripe. Stripe is called over its REST API (no SDK), so
 // this runs as-is on Cloudflare Pages Functions.
 //
@@ -268,6 +269,7 @@ export const grantSession = async (env, session) => {
       })
     );
   }
+  await notifyOwner(env, paidMessage(session, plan.name || planKey));
   return result;
 };
 
@@ -275,7 +277,7 @@ export const grantSession = async (env, session) => {
  * Takes back what a refunded payment unlocked. Safe to call more than once.
  * Returns true if something was revoked.
  */
-export const revokePayment = async (env, paymentIntentId) => {
+export const revokePayment = async (env, paymentIntentId, refund = {}) => {
   if (!paymentIntentId) return false;
   const link = await kvJson(env, `pi:${paymentIntentId}`);
   if (!link || (await env.AIRESUME_KV.get(`revoked:${link.session}`))) return false;
@@ -302,6 +304,7 @@ export const revokePayment = async (env, paymentIntentId) => {
     }
   }
   await env.AIRESUME_KV.put(`revoked:${link.session}`, String(Date.now()));
+  await notifyOwner(env, refundMessage((PLANS[link.plan] && PLANS[link.plan].name) || link.plan, link.session, refund.amount, refund.currency));
   return true;
 };
 
