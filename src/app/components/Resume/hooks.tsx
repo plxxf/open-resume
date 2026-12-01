@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { A4_HEIGHT_PX, LETTER_HEIGHT_PX } from "lib/constants";
+import { A4_HEIGHT_PX, A4_WIDTH_PX, LETTER_HEIGHT_PX, LETTER_WIDTH_PX } from "lib/constants";
 import { getPxPerRem } from "lib/get-px-per-rem";
 import { CSS_VARIABLES } from "globals-css";
 
@@ -39,8 +39,12 @@ export const useSetDefaultScale = ({
         topAndBottomResumePadding;
       const resumeHeightPx = defaultResumeHeightRem * PX_PER_REM;
       const height = documentSize === "A4" ? A4_HEIGHT_PX : LETTER_HEIGHT_PX;
-      const defaultScale = Math.round((resumeHeightPx / height) * 100) / 100;
-      return defaultScale;
+      const byHeight = resumeHeightPx / height;
+      // On phones the preview sits under the form, so it must also fit the screen width.
+      const width = documentSize === "A4" ? A4_WIDTH_PX : LETTER_WIDTH_PX;
+      const byWidth = (window.innerWidth - 16) / width;
+      const scale = window.innerWidth < 768 ? Math.min(byHeight, byWidth) : byHeight;
+      return Math.round(scale * 100) / 100;
     };
 
     const setDefaultScale = () => {

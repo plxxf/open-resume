@@ -202,8 +202,8 @@ const ResumeControlBar = ({
   }, [pageCount]);
 
   return (
-    <div className="sticky bottom-0 left-0 right-0 flex h-[var(--resume-control-bar-height)] items-center justify-center px-[var(--resume-padding)] text-gray-600 lg:justify-between">
-      <div className="flex items-center gap-2">
+    <div className="sticky bottom-0 left-0 right-0 flex h-[var(--resume-control-bar-height)] items-center justify-between gap-2 bg-gray-50 px-3 text-gray-600 md:justify-center md:bg-transparent md:px-[var(--resume-padding)] lg:justify-between">
+      <div className="hidden items-center gap-2 md:flex">
         <MagnifyingGlassIcon className="h-5 w-5" aria-hidden="true" />
         <input
           type="range"
@@ -227,7 +227,7 @@ const ResumeControlBar = ({
           <span className="select-none">Autoscale</span>
         </label>
       </div>
-      <div className="flex items-center">
+      <div className="flex w-full items-center justify-end md:w-auto">
       <CompareSwitch />
       {pageCount !== null && (
         <span className="ml-2 whitespace-nowrap text-sm text-gray-500">

@@ -3,6 +3,28 @@ import { Provider } from "react-redux";
 import { store } from "lib/redux/store";
 import { ResumeForm } from "components/ResumeForm";
 import { Resume } from "components/Resume";
+import { useEffect, useState } from "react";
+
+/** Phones: the preview is below a long form, so offer a shortcut to it while it is out of view. */
+const JumpToPreview = () => {
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    const target = document.getElementById("preview-and-download");
+    if (!target || !("IntersectionObserver" in window)) return;
+    const io = new IntersectionObserver(([e]) => setShow(!e.isIntersecting), { threshold: 0.05 });
+    io.observe(target);
+    return () => io.disconnect();
+  }, []);
+  if (!show) return null;
+  return (
+    <a
+      href="#preview-and-download"
+      className="fixed bottom-4 right-4 z-30 rounded-full bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg md:hidden"
+    >
+      Preview &amp; download ↓
+    </a>
+  );
+};
 
 export default function Create() {
   return (
@@ -12,10 +34,11 @@ export default function Create() {
           <div className="col-span-3">
             <ResumeForm />
           </div>
-          <div className="col-span-3">
+          <div className="col-span-3" id="preview-and-download">
             <Resume />
           </div>
         </div>
+        <JumpToPreview />
       </main>
     </Provider>
   );
