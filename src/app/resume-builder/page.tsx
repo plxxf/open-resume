@@ -10,10 +10,15 @@ const JumpToPreview = () => {
   const [show, setShow] = useState(false);
   useEffect(() => {
     const target = document.getElementById("preview-and-download");
-    if (!target || !("IntersectionObserver" in window)) return;
-    const io = new IntersectionObserver(([e]) => setShow(!e.isIntersecting), { threshold: 0.05 });
-    io.observe(target);
-    return () => io.disconnect();
+    if (!target) return;
+    const check = () => setShow(target.getBoundingClientRect().top > window.innerHeight * 0.6);
+    check();
+    window.addEventListener("scroll", check, { passive: true });
+    window.addEventListener("resize", check);
+    return () => {
+      window.removeEventListener("scroll", check);
+      window.removeEventListener("resize", check);
+    };
   }, []);
   if (!show) return null;
   return (
