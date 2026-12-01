@@ -102,15 +102,14 @@ export const ResumeParserAlgorithmArticle = ({
   ];
 
   return (
-    <article className="mt-10">
-      <Heading className="text-primary !mt-0 border-t-2 pt-8">
-        Resume Parser Algorithm Deep Dive
+    <article className="mt-2">
+      <Heading className="sr-only">
+        Resume parser algorithm deep dive
       </Heading>
       <Paragraph smallMarginTop={true}>
-        For the technical curious, this section will dive into the OpenResume
-        parser algorithm and walks through the 4 steps on how it works. (Note
-        that the algorithm is designed to parse single column resume in English
-        language)
+        This is a look at the four steps the parser takes on the PDF above,
+        with live data from that file. The parser is built on the open-source
+        OpenResume parser and is designed for single-column resumes in English.
       </Paragraph>
       {/* Step 1. Read the text items from a PDF file */}
       <Heading level={2}>Step 1. Read the text items from a PDF file</Heading>
@@ -346,11 +345,12 @@ export const ResumeParserAlgorithmArticle = ({
         the main heuristic doesn't apply to check if the text item is bolded.
       </Paragraph>
       <Paragraph>
-        And that is everything about the OpenResume parser algorithm :)
+        Those are the four steps.
       </Paragraph>
       <Paragraph>
-        Written by <Link href="https://github.com/xitanggg">Xitang</Link> on
-        June 2023
+        Original parser and write-up by{" "}
+        <Link href="https://github.com/xitanggg">Xitang</Link> for OpenResume
+        (2023), adapted for airesume.
       </Paragraph>
     </article>
   );

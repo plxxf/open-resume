@@ -9,7 +9,7 @@ const MAIN_SITE = "https://airesume.blog";
 const APP_LINKS = [
   ["/", "Import"],
   ["/resume-builder", "Editor"],
-  ["/resume-parser", "How ATS reads your PDF"],
+  ["/resume-parser", "ATS readability test"],
   ["/pricing", "Pricing"],
 ] as const;
 
@@ -18,7 +18,7 @@ const SITE_LINKS = [
 ] as const;
 
 // Full-height tool pages manage their own scrolling, so they get no footer.
-const PAGES_WITHOUT_FOOTER = ["/resume-builder", "/resume-parser"];
+const PAGES_WITHOUT_FOOTER = ["/resume-builder"];
 
 export const Brand = () => (
   <Link href="/" className="brand" aria-label="airesume editor home">
