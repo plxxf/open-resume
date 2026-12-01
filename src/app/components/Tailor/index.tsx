@@ -324,7 +324,10 @@ export const TailorPanel = () => {
         </p>
       )}
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-lg font-semibold text-gray-900">Tailor to a job with AI</h2>
+        <div>
+          <h2 className="text-lg font-semibold text-gray-900">Tailor to a job with AI</h2>
+          <p className="text-xs text-gray-500">Powered by OpenAI GPT</p>
+        </div>
         {user && <span className="text-xs text-gray-500">Signed in as {user.email}</span>}
       </div>
       {auth.purchase && (
