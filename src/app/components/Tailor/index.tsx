@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   clearPurchase,
   getAuthState,
@@ -8,7 +8,8 @@ import {
   setAccess,
   useAuth,
 } from "components/Auth/auth";
-import { rememberOriginal, showOriginal } from "components/Tailor/compare";
+import { rememberOriginal, showOriginal, useCompare } from "components/Tailor/compare";
+import { AtsScore } from "components/Tailor/AtsScore";
 import { useAppDispatch, useAppSelector } from "lib/redux/hooks";
 import { selectResume, setResume } from "lib/redux/resumeSlice";
 import type { Resume } from "lib/redux/types";
@@ -246,6 +247,14 @@ export const TailorPanel = () => {
   const reviewing = Boolean(
     result && (result.edits.length > 0 || result.skills.length > 0 || result.remove.length > 0)
   );
+  const compare = useCompare();
+  // While reviewing, score the resume as it would be with the ticked suggestions.
+  const projected = useMemo(() => {
+    if (!result || !reviewing) return null;
+    const chosen = result.edits.filter((_, i) => picked[i]);
+    const cuts = result.remove.filter((_, i) => pickedCuts[i]);
+    return applyEdits(resume, chosen, pickSkills ? result.skills : null, [], cuts);
+  }, [result, reviewing, picked, pickedCuts, pickSkills, resume]);
 
   const runAdd = () => {
     if (!ticked.length) return;
@@ -401,6 +410,8 @@ export const TailorPanel = () => {
           ))}
         </ul>
       )}
+
+      <AtsScore jd={jd} resume={resume} original={compare.original} projected={projected} />
 
       {result && reviewing && (
         <div className="flex flex-col gap-3">
