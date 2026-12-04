@@ -15,6 +15,7 @@ import {
 } from "lib/parse-resume-from-pdf/extract-resume-from-sections/lib/common-features";
 import { divideSectionIntoSubsections } from "lib/parse-resume-from-pdf/extract-resume-from-sections/lib/subsections";
 import { getTextWithHighestFeatureScore } from "lib/parse-resume-from-pdf/extract-resume-from-sections/lib/feature-scoring-system";
+import { splitEntryHeader } from "lib/parse-resume-from-pdf/split-entry-header";
 import {
   getBulletPointsFromLines,
   getDescriptionsLineIdx,
@@ -76,7 +77,20 @@ export const extractWorkExperience = (sections: ResumeSectionToLines) => {
       subsectionLines.slice(descriptionsLineIdx);
     const descriptions = getBulletPointsFromLines(subsectionDescriptionsLines);
 
-    workExperiences.push({ company, jobTitle, date, descriptions });
+    // Text-based split of the header lines. It separates title, company and
+    // date even when the PDF stores them in one text item, e.g.
+    // "Operations Intern, Hill Country Grocers   Jun 2025 – Aug 2025".
+    const header = splitEntryHeader(
+      subsectionLines
+        .slice(0, descriptionsLineIdx)
+        .map((line) => line.map((item) => item.text).join(" | "))
+    );
+    workExperiences.push({
+      company: header.company || company,
+      jobTitle: header.title || jobTitle,
+      date: header.date || date,
+      descriptions,
+    });
     workExperiencesScores.push({
       companyScores,
       jobTitleScores,

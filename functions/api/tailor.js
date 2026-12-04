@@ -16,6 +16,7 @@ import {
   callOpenAI,
 } from "../../server/resume.js";
 import { publicAccess } from "../../server/access-view.js";
+import { guardEdits, guardRemovals, lengthPlan, LINES_PER_PAGE } from "../../server/guards.js";
 import {
   getAccess,
   consumeRun,
@@ -212,7 +213,7 @@ const SECTION_NAMES = {
 };
 
 /** Rewrites one part of the resume; returns edits in the main edit shape. */
-const rewriteSection = async (env, user, jd, resume, target, entries) => {
+const rewriteSection = async (env, user, jd, resume, target, entries, tight = false) => {
   const out = await callOpenAI(
     env,
     user,
@@ -223,7 +224,11 @@ const rewriteSection = async (env, user, jd, resume, target, entries) => {
       resume,
       target,
       entries
-    )}`,
+    )}${
+      tight
+        ? "\n\nLENGTH: the resume is longer than its page target. Keep every rewritten bullet as short as the original or shorter."
+        : ""
+    }`,
     "rewrite_section",
     SECTION_SCHEMA
   );
@@ -237,85 +242,6 @@ const rewriteSection = async (env, user, jd, resume, target, entries) => {
       after: e.after,
       why: e.why,
     }));
-};
-
-const entryLabel = (r, target, entry) => {
-  const e = r[target] && r[target][entry];
-  if (!e) return "";
-  if (target === "work") return [e.title, e.company].filter(Boolean).join(", ");
-  if (target === "projects") return e.name;
-  return [e.school, e.degree].filter(Boolean).join(", ");
-};
-
-/**
- * Keeps only safe cuts: real places, not the most recent job, the first
- * (highest) degree or a section's only entry, never a bullet that is also
- * being edited, and never every bullet of a kept entry.
- */
-const guardRemovals = (resume, list, edited) => {
-  const wholeEntries = new Set();
-  const bulletCuts = [];
-  for (const raw of (Array.isArray(list) ? list : []).slice(0, 15)) {
-    const target = raw && raw.target;
-    const entry = Number.isInteger(raw.entry) ? raw.entry : -1;
-    const bullet = Number.isInteger(raw.bullet) ? raw.bullet : -2;
-    const why = str(raw.why, 200);
-    if (target === "custom") {
-      if (bullet >= 0 && resume.custom[bullet] && !edited.has(`custom:0:${bullet}`))
-        bulletCuts.push({ target, entry: 0, bullet, why });
-      continue;
-    }
-    const entries = resume[target];
-    if (!Array.isArray(entries) || !entries[entry]) continue;
-    if (bullet === -1) {
-      if (entries.length < 2) continue; // only entry of its section
-      // At most a third of a section's entries go (in the model's order: most irrelevant first).
-      const cap = Math.floor(entries.length / 3);
-      const already = [...wholeEntries].filter((k) => k.startsWith(`${target}:`)).length;
-      if (already >= cap) continue;
-      if (target === "education") continue; // degrees stay; only their bullets can go
-      if (target === "work" && entry === 0) continue; // most recent job
-      wholeEntries.add(`${target}:${entry}`);
-      continue;
-    }
-    if (!entries[entry].bullets[bullet] || edited.has(`${target}:${entry}:${bullet}`)) continue;
-    bulletCuts.push({ target, entry, bullet, why });
-  }
-  // Whole-entry cuts first; keep their reasons.
-  const out = [];
-  for (const raw of Array.isArray(list) ? list : []) {
-    const key = `${raw && raw.target}:${raw && raw.entry}`;
-    if (raw && raw.bullet === -1 && wholeEntries.has(key)) {
-      wholeEntries.delete(key);
-      out.push({
-        target: raw.target,
-        entry: raw.entry,
-        bullet: -1,
-        before: entryLabel(resume, raw.target, raw.entry),
-        why: str(raw.why, 200),
-      });
-    }
-  }
-  const cutEntries = new Set(out.map((c) => `${c.target}:${c.entry}`));
-  // Bullet cuts: skip ones inside a cut entry; never empty an entry.
-  const byEntry = new Map();
-  for (const c of bulletCuts) {
-    const key = `${c.target}:${c.entry}`;
-    if (cutEntries.has(key)) continue;
-    const set = byEntry.get(key) || new Map();
-    set.set(c.bullet, c);
-    byEntry.set(key, set);
-  }
-  for (const [key, cuts] of byEntry) {
-    const [target, entryStr] = key.split(":");
-    const lines = target === "custom" ? resume.custom : resume[target][Number(entryStr)].bullets;
-    const kept = lines.filter((l, i) => l.trim() && !cuts.has(i)).length;
-    let list = [...cuts.values()].sort((a, b) => a.bullet - b.bullet);
-    if (kept === 0) list = list.slice(0, -1); // leave the last one
-    for (const c of list)
-      out.push({ ...c, before: target === "custom" ? resume.custom[c.bullet] : lines[c.bullet] });
-  }
-  return out;
 };
 
 export const onRequestPost = async ({ request, env }) => {
@@ -350,8 +276,16 @@ export const onRequestPost = async ({ request, env }) => {
 
   // One call for the whole-resume decisions (summary, skills, gaps, cuts) and,
   // in parallel, one call per section part so every entry gets full attention.
-  const prompt = `JOB DESCRIPTION:\n${jd}\n\nRESUME (JSON):\n${JSON.stringify(resume)}${
-    pages ? `\n\nThe resume is currently ${pages} page${pages === 1 ? "" : "s"} long.` : ""
+  const target = body.target === 2 ? 2 : 1;
+  const plan = lengthPlan(resume, pages, target);
+  const prompt = `JOB DESCRIPTION:\n${jd}\n\nRESUME (JSON):\n${JSON.stringify(resume)}\n\nLENGTH: about ${
+    plan.est
+  } lines, ${plan.pages} page${plan.pages === 1 ? "" : "s"} now; one page holds about ${LINES_PER_PAGE} lines. Target: ${
+    plan.target
+  } page${plan.target === 1 ? "" : "s"}.${
+    plan.over
+      ? ` It is too long: in "remove", cut about ${plan.over} lines (each bullet is 1-2 lines; a whole entry is its bullets plus 2), least relevant to this job first.`
+      : " It fits: cut only what is clearly irrelevant."
   }`;
   const jobs = sectionJobs(resume);
 
@@ -364,7 +298,7 @@ export const onRequestPost = async ({ request, env }) => {
   try {
     [main, ...parts] = await Promise.allSettled([
       callOpenAI(env, caller, SYSTEM, prompt, "tailor", SCHEMA),
-      ...jobs.map(([target, entries]) => rewriteSection(env, caller, jd, resume, target, entries)),
+      ...jobs.map(([part, entries]) => rewriteSection(env, caller, jd, resume, part, entries, plan.over > 0)),
     ]);
   } finally {
     await dropRunLock(env, caller.sub);
@@ -381,33 +315,13 @@ export const onRequestPost = async ({ request, env }) => {
   ];
 
   // Guard rails: drop anything that points nowhere, adds numbers, or balloons.
-  const allText = JSON.stringify(resume);
-  const lowerText = allText.toLowerCase();
-  const known = new Set(numbersIn(allText));
+  const lowerText = JSON.stringify(resume).toLowerCase();
   // Keywords the model itself says the resume lacks must not slip into edits.
   const absent = (out.missing || [])
     .map((m) => str(m && m.keyword, 80).toLowerCase())
     .filter((k) => k && !lowerText.includes(k));
-  const seen = new Set();
-  const edits = (out.edits || [])
-    .map((e) => ({ ...e, after: str(e.after, MAX_LINE * 3), why: str(e.why, 300) }))
-    .filter((e) => {
-      const before = beforeOf(resume, e);
-      if (!before && e.target !== "summary") return false;
-      if (before === undefined || !e.after || e.after === before) return false;
-      if (e.after.length > Math.max(400, (before || "").length * 2 + 120)) return false;
-      if (numbersIn(e.after).some((n) => !known.has(n))) return false;
-      // Never drop a number (a year, count or percentage) the line had.
-      const kept = new Set(numbersIn(e.after));
-      if (numbersIn(before || "").some((n) => !kept.has(n))) return false;
-      const lowerAfter = e.after.toLowerCase();
-      if (absent.some((k) => lowerAfter.includes(k))) return false;
-      const key = `${e.target}:${e.entry}:${e.bullet}`;
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    })
-    .map((e) => ({ ...e, before: beforeOf(resume, e) || "" }));
+  // Over the page target: rewrites may not make lines much longer.
+  const { edits, seen } = guardEdits(resume, out.edits, { absent, maxGrowth: plan.over ? 1.15 : null });
 
   let skills = Array.isArray(out.skills)
     ? out.skills.map((x) => str(x, MAX_LINE)).filter(Boolean).slice(0, 12)

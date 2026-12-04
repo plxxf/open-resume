@@ -22,6 +22,9 @@ import {
   applyEdits,
   setAiEdited,
   tailor,
+  trimResume,
+  PAGES_EVENT,
+  pagesNow,
   type Access,
   type MissingKeyword,
   type TailorEdit,
@@ -112,6 +115,15 @@ export const TailorPanel = () => {
   const [picked, setPicked] = useState<boolean[]>([]);
   const [pickSkills, setPickSkills] = useState(true);
   const [pickedCuts, setPickedCuts] = useState<boolean[]>([]);
+  // Page count of the PDF preview, to offer shortening when it runs over.
+  const [pages, setPages] = useState(0);
+  useEffect(() => {
+    setPages(pagesNow());
+    const onPages = (e: Event) => setPages(Number((e as CustomEvent).detail) || 0);
+    window.addEventListener(PAGES_EVENT, onPages);
+    return () => window.removeEventListener(PAGES_EVENT, onPages);
+  }, []);
+  const pageTarget = pages >= 3 ? 2 : 1;
   const [missing, setMissing] = useState<MissingKeyword[]>([]);
   // Missing keywords the user says are true for them, with an optional note.
   const [have, setHave] = useState<Record<string, { on: boolean; detail: string }>>({});
@@ -203,6 +215,38 @@ export const TailorPanel = () => {
       })
       .finally(() => setBusy(false));
   };
+
+  const runTrim = () => {
+    const now = getAuthState().access;
+    if (now.kind === "none") {
+      openSignIn("Sign in to shorten your resume with AI.", () => trimRef.current());
+      return;
+    }
+    setMessage(null);
+    setResult(null);
+    setBusy(true);
+    trimResume(jd, resume, pageTarget)
+      .then((r) => {
+        if (!r.edits.length && !r.remove.length) {
+          setMessage({ text: r.note || "No cuts suggested. Try removing an older entry yourself." });
+          return;
+        }
+        setResult({ edits: r.edits, skills: [], missing: [], remove: r.remove, access });
+        setPicked(r.edits.map(() => true));
+        setPickedCuts(r.remove.map(() => true));
+        setPickSkills(false);
+        setMessage({
+          text: `To fit ${pageTarget} page${pageTarget === 1 ? "" : "s"}: shorter lines and cuts below. Untick anything you want to keep.`,
+        });
+      })
+      .catch((e: ApiError) => {
+        if (e.code === "login_required") markSignedOut();
+        setMessage({ text: e.message, bad: true });
+      })
+      .finally(() => setBusy(false));
+  };
+  const trimRef = useRef(runTrim);
+  trimRef.current = runTrim;
 
   const apply = () => {
     if (!result) return;
@@ -412,6 +456,20 @@ export const TailorPanel = () => {
             <li key={i}>+ {line}</li>
           ))}
         </ul>
+      )}
+
+      {auth.aiReady && !reviewing && pages > pageTarget && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-gray-900">
+          <span>
+            Your resume is <b>{pages} pages</b>.{" "}
+            {pageTarget === 1
+              ? "Most student and graduate resumes fit on 1 page."
+              : "Try to keep it to 2 pages."}
+          </span>
+          <button type="button" className="btn-primary" onClick={runTrim} disabled={busy}>
+            {busy ? "Working…" : `Shorten to ${pageTarget} page${pageTarget === 1 ? "" : "s"}`}
+          </button>
+        </div>
       )}
 
       <AtsScore jd={jd} resume={resume} original={compare.original} projected={projected} />

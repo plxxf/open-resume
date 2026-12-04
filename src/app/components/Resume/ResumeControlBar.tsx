@@ -198,7 +198,9 @@ const ResumeControlBar = ({
   // Let the AI panel know how long the resume is now.
   useEffect(() => {
     // window.document: this component has a prop named "document".
-    if (pageCount) window.document.documentElement.dataset.resumePages = String(pageCount);
+    if (!pageCount) return;
+    window.document.documentElement.dataset.resumePages = String(pageCount);
+    window.dispatchEvent(new CustomEvent("airesume:pages", { detail: pageCount }));
   }, [pageCount]);
 
   return (

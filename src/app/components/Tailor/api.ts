@@ -260,6 +260,23 @@ const applyCuts = (next: Resume, cuts: TailorCut[]) => {
   }
 };
 
+export interface TrimResult {
+  edits: TailorEdit[];
+  remove: TailorCut[];
+  plan: { est: number; pages: number; target: number; over: number };
+  note?: string;
+}
+/** Suggests cuts and shorter lines so the resume fits `target` pages. */
+export const trimResume = (jd: string, resume: Resume, target = 1) =>
+  call<TrimResult>("/api/trim", {
+    method: "POST",
+    body: JSON.stringify({ jd, resume: toCompact(resume), pages: currentPages(), target }),
+  }).then((r) => ({ ...r, edits: r.edits || [], remove: r.remove || [] }));
+
+/** The PDF preview reports its page count here; see ResumeControlBar. */
+export const PAGES_EVENT = "airesume:pages";
+export const pagesNow = () => currentPages() || 0;
+
 export const addKeywords = (
   jd: string,
   resume: Resume,
