@@ -109,6 +109,7 @@ Before listing one, check the whole resume: if it already shows the same kind of
 "remove": cut what does not help this application, so the resume reads as made for this job and fits its page target (one page for students and new graduates unless they have several years of relevant work). Prefer trimming bullets over cutting whole entries. List the most clearly irrelevant cuts first. For each cut:
 - "bullet" = index of a bullet to delete, or -1 to delete the whole entry.
 - Cut bullets unrelated to this job, repetitive bullets that say the same thing as another, and minor details.
+- When two bullets say the same thing, cut only the weaker one; the other stays.
 - Keep transferable experience: anything showing skills this job values even in another field (for a safety role: construction sites, monitoring, risk, compliance, inspections, documentation, training, leadership). Trim such an entry to its most relevant bullets instead of cutting it.
 - Cut a whole entry only if nothing in it relates to this job. Never cut more than about a third of the entries in a section.
 - Never cut the most recent work entry, any degree (education entry; you may cut its bullets), or the only entry of a section. Keep at least one bullet in every entry you keep. Do not both edit and cut the same bullet.

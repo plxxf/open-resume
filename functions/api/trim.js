@@ -57,6 +57,7 @@ You get the resume, how many lines must go, and (if given) the job it is for.
 "remove": bullets or entries to cut, least useful first, until about the required number of lines is freed.
 - "bullet" = index of a bullet to delete, or -1 to delete a whole entry.
 - Cut first: bullets unrelated to the job, bullets that repeat another bullet, minor duties, old or weak entries.
+- When two bullets say the same thing, cut only the weaker one; the other stays.
 - Keep the most recent job, every degree (you may cut its bullets), the only entry of a section, and at least one bullet in each entry you keep.
 - Keep bullets with numbers and results over bullets without.
 "edits": long bullets (or the summary) rewritten shorter, keeping the same facts and every number. Only suggest an edit that saves at least a quarter of the line. Never add anything. Do not edit a bullet you cut.
